@@ -226,7 +226,7 @@
 .tv2-top-right button i { position: absolute; background: var(--tv-green); right: 5px; top: 5px; width: 6px; height: 6px; border-radius: 100%; }
 .tv2-icon.tv2-open-menu, .tv2-scrim { display: none; }
 .tv2-work { max-width: 1640px; padding: 27px clamp(14px, 2.5vw, 35px) 23px; margin-inline: auto; }
-.tv2-page { display: grid; gap: 16px; }
+.tv2-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .tv2-heading { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 12px; min-height: 65px; margin-bottom: 4px; }
 .tv2-heading h1 { font-size: clamp(30px, 3.4vw, 48px); margin-top: 5px; }
 .tv2-heading p { margin-top: 7px; }
