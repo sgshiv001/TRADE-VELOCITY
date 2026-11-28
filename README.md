@@ -9,8 +9,10 @@ TradeVelocity is a paper trading simulator we built for our Advanced Data Struct
 ## Try a paper trade
 
 1. [Create a trader account](https://gettradevelocity.onrender.com/signup) and follow or skip the first-run tutorial. You can reopen it from **Help**.
-2. Open the **Trading terminal**, choose a supported stock, and check its timestamped reference price and **Order book**. Enter a share quantity and limit price, then review and confirm the order.
+2. Open the **Trading Terminal**, choose a supported stock, and check its timestamped reference price and **Shared trader orders**. Enter a share quantity and limit price, then review and confirm the order.
 3. Check **Orders**, **Trade history**, and **Portfolio** to see what filled, what remains open, and how the fill changed your virtual balance.
+
+To check syncing, open the same stock from a second trader account in another browser profile or on another device. Open buy and sell orders show their limit price and remaining quantity on both screens. Ask your teammate to sell some shares into your open bid, then cancel any unfilled remainder from **Orders**. The [two-account walkthrough](https://sgshiv001.github.io/TRADE-VELOCITY/#shared-orders) has the steps.
 
 Open **Presentation demo** to place two buys and a sell on a fresh synthetic symbol. You can show the execution order and remaining bid, then reset the exercise. The [presentation script](docs/presentation-2.1.0.md) lists the clicks and expected results.
 
@@ -18,9 +20,10 @@ Open **Presentation demo** to place two buys and a sell on a fresh synthetic sym
 
 | Area | What you can do |
 | --- | --- |
-| Trading terminal | See simulated bids and asks, place confirmed limit orders, and inspect fills and open orders. |
+| Trading terminal | See open buy and sell orders from other traders, place confirmed limit orders, and watch partial fills and cancellations update across accounts. |
 | Market research | Browse supported NSE stocks, plot timestamped intraday quote observations as they arrive, and study daily candlestick, OHLC bar, line, area, and baseline charts. Provider quotes may be delayed. |
-| Portfolio and funds | Track virtual cash, reservations, holdings, and executions. |
+| Portfolio and funds | Track cash, reservations, holdings, and executions. Add or withdraw available virtual funds. |
+| Appearance | Use the sun or moon in the top bar to switch between light and dark mode. |
 | AI Analyst and Assistant | Explore technical indicators, view forecast ranges when available, and get explanations of the evidence. |
 | Admin dashboard | Authorized admins can view account activity and service status. |
 

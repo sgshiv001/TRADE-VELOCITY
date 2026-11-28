@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1020">
-  <meta name="description" content="TradeVelocity is a paper trading simulator with a shared order book, virtual portfolios, and NSE market charts. Built by Hash Syndicate at Bennett University.">
+  <meta name="description" content="TradeVelocity is a paper trading simulator where traders share a live order book across web, Windows, and Android. Built by Hash Syndicate at Bennett University.">
   <title>TradeVelocity — Paper Trading Simulator</title>
   <link rel="stylesheet" href="site.css">
 </head>
@@ -16,7 +16,7 @@
         <span class="brand-mark" aria-hidden="true">TV</span><span>TradeVelocity</span>
       </a>
       <div class="nav-links">
-        <a href="#how-it-works">Demo</a>
+        <a href="#shared-orders">Live orders</a>
         <a href="#features">Features</a>
         <a href="#get-started">Downloads</a>
         <a href="#team">Team</a>
@@ -31,7 +31,7 @@
       <div class="hero-copy">
         <p class="eyebrow"><span class="eyebrow-line"></span> TradeVelocity</p>
         <h1 id="hero-title">Practise stock trading.<br><em>See how orders match.</em></h1>
-        <p class="hero-intro">Start with ₹10 lakh in virtual funds. Research a stock, place an order in the shared simulator, and follow the fill through to your portfolio.</p>
+        <p class="hero-intro">Start with ₹10 lakh in virtual funds. Place a buy or sell order and watch it appear in the shared order book on another device. Follow each fill through to your portfolio.</p>
         <div class="hero-actions">
           <a class="button button-primary" href="https://gettradevelocity.onrender.com/signup">Create a practice account <span aria-hidden="true">↗</span></a>
           <a class="button button-outline" href="#get-started">Get the app <span aria-hidden="true">↓</span></a>
@@ -42,6 +42,30 @@
         <img src="assets/trading-preview.webp" alt="TradeVelocity's historical preview with a Reliance candlestick chart" width="1514" height="1054">
         <figcaption>Historical daily prices in the TradeVelocity 2.0 preview.</figcaption>
       </figure>
+    </section>
+
+    <section class="section" id="shared-orders" aria-labelledby="shared-title">
+      <div class="shell">
+        <div class="section-heading">
+          <h2 id="shared-title">Test live orders with a teammate</h2>
+          <p>Sign in with two trader accounts on separate devices or browser profiles. Choose the same stock in the Trading Terminal and look for Shared trader orders above the chart.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature">
+            <h3>Place a buy for 100 shares</h3>
+            <p>On the first account, place a limit buy between the best bid and best ask. Confirm that the 100-share bid appears on both screens.</p>
+          </article>
+          <article class="feature">
+            <h3>Sell 40 from the second account</h3>
+            <p>Use an account that already holds at least 40 virtual shares of the same stock. Submit a sell at the bid price to see the partial fill.</p>
+          </article>
+          <article class="feature">
+            <h3>Watch the remaining 60</h3>
+            <p>Both accounts see the remaining shares on the book without refreshing. Cancel the remainder from the buyer’s account to remove it from both screens.</p>
+          </article>
+        </div>
+        <a class="text-link" href="https://gettradevelocity.onrender.com/app?view=trade&amp;symbol=RELIANCE">Open the shared trading workspace <span aria-hidden="true">↗</span></a>
+      </div>
     </section>
 
     <section class="section section-light" id="how-it-works" aria-labelledby="how-title">
@@ -75,14 +99,14 @@
       <div class="shell">
         <div class="section-heading"><h2 id="features-title">Inside the app</h2></div>
         <div class="feature-grid">
-          <article class="feature"><h3>Trading terminal</h3><p>Check the simulated order book and reference prices, review a limit order, and track partial fills.</p></article>
+          <article class="feature"><h3>Trading terminal</h3><p>Check timestamped reference prices, review a limit order, and track fills. Use the sun or moon in the top bar to switch between light and dark mode.</p></article>
           <article class="feature">
             <h3>Market charts</h3>
             <p>Follow NSE price moves in the web, Windows, and Android terminal. The intraday view checks for new quotes every minute while the terminal is visible. Quotes show their observation time and may be delayed.</p>
             <p>Switch between candlesticks, OHLC bars, line, area, and baseline charts for daily history, with volume and a 20-day moving average.</p>
             <a href="https://gettradevelocity.onrender.com/app?view=trade">Open the chart terminal <span aria-hidden="true">↗</span></a>
           </article>
-          <article class="feature"><h3>Portfolio and funds</h3><p>Review your virtual cash, holdings, and executions. PostgreSQL backs the workspace across supported devices.</p></article>
+          <article class="feature"><h3>Portfolio and funds</h3><p>Review holdings and executions, add or withdraw available virtual funds, and see your account balance across the connected clients.</p></article>
           <article class="feature"><h3>AI Analyst and Assistant</h3><p>Review technical signals, see a forecast range when data supports it, and ask for an explanation.</p></article>
           <article class="feature"><h3>Admin dashboard</h3><p>Authorized admins can check service status and see how many traders have been active.</p></article>
           <article class="feature">
@@ -109,7 +133,7 @@
             </div>
           </article>
           <article class="download-card">
-            <h3>Android</h3>
+            <h3>Android 2.1.1</h3>
             <p>Use the live trading workspace inside the Android app. Requires Android 7.0 or later and an internet connection.</p>
             <div class="download-links"><a href="https://github.com/sgshiv001/TRADE-VELOCITY/releases/download/android-v2.1.1/TradeVelocity-2.1.1-Android.apk">Download Android APK</a></div>
           </article>
