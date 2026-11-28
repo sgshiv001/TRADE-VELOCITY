@@ -1,6 +1,7 @@
 import { shell, type BrowserWindow } from "electron";
 import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
+import { desktopStatusStyles, desktopWordmark } from "./branding.js";
 
 const cookieName = "__Host-tradevelocity-access";
 const startCommand = "tradevelocity-local:signin";
@@ -23,23 +24,15 @@ export function browserSignIn(window: BrowserWindow, origin: string, workspace: 
       : message ?? "Check your internet connection, then start a new browser sign-in.";
     const formattedCode = code ? code.slice(0, 4) + " " + code.slice(4) : "";
     const markup = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
+      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'">
       <meta name="viewport" content="width=device-width, initial-scale=1"><title>TradeVelocity browser sign-in</title>
       <style>
-        :root{color-scheme:dark;background:#090c10;color:#eff5f4;font:16px/1.55 system-ui}
-        body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box}
-        main{max-width:440px;padding:28px;border:1px solid #7a9e9380;border-radius:16px;animation:enter .22s ease-out}
-        h1{margin:0;font-size:clamp(25px,4.7vw,36px);line-height:1.15}
-        p{margin:14px 0} code{display:block;font-size:clamp(21px,6vw,40px);letter-spacing:.12em;padding-block:7px}
-        a{display:inline-block;margin:7px 16px 0 0;color:#53e3ae;text-underline-offset:4px}
-        a:focus-visible{outline:2px solid currentColor;outline-offset:4px}
-        @keyframes enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-        @media(prefers-color-scheme:light){:root{color-scheme:light;background:#f3f6f5;color:#15211f}a{color:#08664d}}
-        @media(prefers-reduced-motion:reduce){main{animation:none}}
-      </style></head><body><main>
+        ${desktopStatusStyles}
+        code{display:block;font-size:clamp(21px,6vw,40px);letter-spacing:.12em;padding-block:7px}
+      </style></head><body><main>${desktopWordmark}
       <h1>${code ? "Continue in your browser" : "Browser sign-in ended"}</h1>
       <p>${instructions}</p>${code ? `<code aria-label="Desktop code">${formattedCode}</code><a href="${verificationUrl}">Open browser again</a>` : ""}
-      <a href="${startCommand}">Start a new sign-in</a>
+      <a href="${startCommand}">Start a new sign-in</a>${code ? '<span class="progress" aria-hidden="true"></span>' : ''}
       </main></body></html>`;
     localPage = "data:text/html;charset=utf-8," + encodeURIComponent(markup);
     await window.loadURL(localPage);

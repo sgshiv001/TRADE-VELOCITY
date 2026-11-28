@@ -3,6 +3,7 @@ package com.tradevelocity.nativeapp;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -27,7 +28,7 @@ import android.widget.TextView;
 public final class MainActivity extends Activity {
     private static final String HOST = "gettradevelocity.onrender.com";
     private static final String HOME = "https://" + HOST + "/app?view=trade";
-    private static final int BACKGROUND = Color.rgb(12, 16, 21);
+    private static final int BACKGROUND = Color.rgb(16, 16, 18);
     private WebView workspace;
     private ProgressBar progress;
     private LinearLayout recovery;
@@ -63,6 +64,7 @@ public final class MainActivity extends Activity {
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setContentDescription("Loading TradeVelocity");
+        progress.setProgressTintList(ColorStateList.valueOf(Color.rgb(203, 203, 209)));
         layout.addView(progress, new FrameLayout.LayoutParams(-1, dp(4), Gravity.TOP));
 
         recovery = new LinearLayout(this);

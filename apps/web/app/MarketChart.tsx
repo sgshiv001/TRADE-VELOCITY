@@ -22,14 +22,14 @@ export function ChartStyle({mode, setMode, styles = chartStyles}: {
 
 export function priceChart(container: HTMLElement, theme: Theme) {
   const light = theme === "light";
-  const grid = light ? "#e5ebec" : "#202b31";
+  const grid = light ? "#e5e6e8" : "#292a30";
   const up = light ? "#087856" : "#10b981";
   const down = light ? "#b63543" : "#f37179";
   const chart = createChart(container, {
     autoSize: true,
     layout: {
-      background: {type: ColorType.Solid, color: light ? "#ffffff" : "#11171d"},
-      textColor: light ? "#516169" : "#9aafb7", attributionLogo: true,
+      background: {type: ColorType.Solid, color: light ? "#ffffff" : "#19191d"},
+      textColor: light ? "#55565f" : "#b0b0b9", attributionLogo: true,
     },
     grid: {horzLines: {color: grid}, vertLines: {color: grid}},
     rightPriceScale: {borderColor: grid},

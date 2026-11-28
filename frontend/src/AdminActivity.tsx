@@ -54,7 +54,7 @@ export function AdminDesktop({allowed, themeControl}: {allowed: boolean; themeCo
   useTraderActivity(allowed);
   return <main className="admin-desktop">
     <div className="admin-desktop-header">
-      <div className="admin-desktop-brand"><img src="/favicon.svg" width={36} height={36} alt="" /><strong>TradeVelocity Admin</strong></div>
+      <div className="admin-desktop-brand"><img src="/icon-192.png" width={36} height={36} alt="" /><strong>TradeVelocity Admin</strong></div>
       {themeControl ?? <ThemeToggle />}
     </div>
     {allowed ? <AdminActivity /> : <section className="panel"><h1>Administrator access required</h1>

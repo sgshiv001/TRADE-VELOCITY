@@ -1,6 +1,6 @@
 {
   "name": "@tradevelocity/desktop",
-  "version": "2.1.0",
+  "version": "2.1.2",
   "private": true,
   "description": "TradeVelocity desktop paper trading client",
   "author": "TradeVelocity",

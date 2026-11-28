@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { setAccountWorkspace } from "./api";
 import ProductPage from "./ProductPage";
+import WorkspaceLoading from "./WorkspaceLoading";
 import { desktopView, workspaceRoute } from "./desktopView";
 
 export type Trader = { username: string; workspace_id: string; tutorial_seen: boolean; admin?: boolean };
@@ -109,11 +110,11 @@ export default function AccessGate({children, redesigned = false, theme, themeCo
     {children(access.trader ?? null, signOut)}
   </>;
   if (access?.mode === "accounts") return <main className={redesigned ? "tv2 tv2-access" : "access-page"} data-tv-theme={theme}>
-    {redesigned && <aside className="tv2-auth-intro"><a className="tv2-brand" href="/"><img src="/tv-mark.svg" alt="" width={36} height={36} /><span>TradeVelocity</span></a>
+    {redesigned && <aside className="tv2-auth-intro"><a className="tv2-brand" href="/"><img className="tv2-brand-wordmark" src="/tradevelocity-logo.png" alt="TradeVelocity" width={1200} height={181} /></a>
       <h2>{desktopAdmin ? "TradeVelocity administration" : "Intelligence behind every trade."}</h2>
       <p>{desktopAdmin ? "Monitor active accounts and service status." : "Research markets and practise trading with a virtual portfolio."}</p></aside>}
     <section className="panel access-panel trader-access" aria-labelledby="access-heading">
-      {!redesigned && <div className="trader-access-brand"><img src="/favicon.svg" alt="" /><span>TRADEVELOCITY</span></div>}
+      {!redesigned && <div className="trader-access-brand"><img src="/icon-192.png" alt="" /><span>TRADEVELOCITY</span></div>}
       <h1 id="access-heading">{desktopAdmin ? "Admin sign in" : signup ? "Create your account" : "Sign in"}</h1>
       <p>{desktopApproval ? "Sign in to approve the request from your desktop app."
         : desktopAdmin ? "Sign in with the authorized TradeVelocity administrator account." : "Use your demo demat account to trade with virtual cash and shares."}</p>
@@ -154,10 +155,7 @@ export default function AccessGate({children, redesigned = false, theme, themeCo
       </p>}
     </section>
   </main>;
-  if (redesigned && !access) return <main className="tv2 tv2-boot" data-tv-theme={theme}>
-    {error ? <><p role="alert">{error}</p><button className="tv2-button" onClick={() => void status()}>Retry connection</button></>
-      : <p role="status">Connecting to TradeVelocity…</p>}
-  </main>;
+  if (redesigned && !access) return <WorkspaceLoading theme={theme} error={error} retry={() => void status()} />;
   return <main className="access-page"><section className="panel access-panel">
     <div className="eyebrow">TRADEVELOCITY · PRIVATE ACCESS</div><h1>{access ? "Unlock your workspace" : "Connecting to workspace"}</h1>
     {error && <p className="notice error" role="alert">{error}</p>}

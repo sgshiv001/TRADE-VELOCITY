@@ -29,7 +29,7 @@ export default function ProductPage({signedIn}: {signedIn: boolean}) {
   return <div className="product-site">
     <header className="product-header">
       <a className="product-brand" href="/" aria-label="TradeVelocity home">
-        <span className="product-brand-mark">TV</span>
+        <img className="product-brand-mark" src="/icon-192.png" alt="" />
         <span>TRADE<span>VELOCITY</span><small>THE MATCHING WORKSPACE</small></span>
       </a>
       <button className="product-menu" type="button" aria-label={menuOpen ? "Close menu" : "Open menu"}
@@ -100,6 +100,6 @@ export default function ProductPage({signedIn}: {signedIn: boolean}) {
 
       <section className="product-final-cta"><div><p className="product-kicker">READY TO SEE THE BOOK MOVE?</p><h2>Make your first match.</h2><p>Create a workspace, follow the tutorial, and see what happens when two orders meet.</p></div><a className="product-button product-button-light" href={workspaceHref}>{workspaceLabel}<ArrowRight size={18} /></a></section>
     </main>
-    <footer className="product-footer"><a className="product-brand" href="/"><span className="product-brand-mark">TV</span><span>TRADE<span>VELOCITY</span><small>THE MATCHING WORKSPACE</small></span></a><p>Simulation only · No broker connection · Historical market data is not a live feed.</p><a href="https://github.com/sgshiv001/TRADE-VELOCITY" rel="noopener noreferrer"><Github size={18} /> GitHub <ArrowUpRight size={15} /></a></footer>
+    <footer className="product-footer"><a className="product-brand" href="/"><img className="product-brand-mark" src="/icon-192.png" alt="" /><span>TRADE<span>VELOCITY</span><small>THE MATCHING WORKSPACE</small></span></a><p>Simulation only · No broker connection · Historical market data is not a live feed.</p><a href="https://github.com/sgshiv001/TRADE-VELOCITY" rel="noopener noreferrer"><Github size={18} /> GitHub <ArrowUpRight size={15} /></a></footer>
   </div>;
 }

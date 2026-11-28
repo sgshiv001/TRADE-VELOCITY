@@ -3,6 +3,7 @@ import { X509Certificate } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { browserSignIn } from "./browser-signin.js";
+import { desktopIcon, desktopStatusStyles, desktopWordmark } from "./branding.js";
 import { createOfflineEngine } from "./offline-engine.js";
 
 const metadata = JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf-8"));
@@ -60,15 +61,16 @@ function openDownload(address: string) {
   } catch { /* Deny unsupported URLs. */ }
 }
 
-function startupStatus(window: BrowserWindow, heading: string, detail: string) {
-  const content = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>TradeVelocity</title>
-    <body style="max-width:38rem;margin:12vh auto;padding:1.5rem;background:#101820;color:#f0faf6;font:18px system-ui"><h1>${heading}</h1><p>${detail}</p></body></html>`;
+function startupStatus(window: BrowserWindow, heading: string, detail: string, loading = false) {
+  const content = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>TradeVelocity</title>
+    <style>${desktopStatusStyles}</style><body><main role="${loading ? "status" : "alert"}">${desktopWordmark}
+    <h1>${heading}</h1><p>${detail}</p>${loading ? '<span class="progress" aria-hidden="true"></span>' : ''}</main></body></html>`;
   return window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(content)}`);
 }
 
 async function loadOffline(window: BrowserWindow) {
   if (!offline || window.isDestroyed()) return;
-  await startupStatus(window, "Opening Offline demo", "Starting the local matching engine and loading the bundled workspace.");
+  await startupStatus(window, "Opening Offline demo", "Starting the local matching engine and loading the bundled workspace.", true);
   try {
     const address = await offline.open();
     if (!window.isDestroyed()) await window.loadURL(address);
@@ -80,7 +82,7 @@ async function loadOffline(window: BrowserWindow) {
 async function loadLive(window: BrowserWindow) {
   let timer: NodeJS.Timeout | undefined;
   try {
-    if (presentation) await startupStatus(window, "Connecting to TradeVelocity", "Opening the live workspace. Offline demo is available from the View menu.");
+    if (presentation) await startupStatus(window, "Connecting to TradeVelocity", "Opening the live workspace. Offline demo is available from the View menu.", true);
     await Promise.race([window.loadURL(workspace), new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error("The live workspace took too long to respond.")), 35_000);
     })]);
@@ -95,7 +97,7 @@ async function loadLive(window: BrowserWindow) {
 function openWindow() {
   const window = new BrowserWindow({
     width: 1440, height: 1000, minWidth: 420, minHeight: 620,
-    show: false, backgroundColor: "#090C10", title,
+    show: false, backgroundColor: "#101012", icon: desktopIcon, title,
     webPreferences: {sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false},
   });
   window.on("page-title-updated", event => event.preventDefault());

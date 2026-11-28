@@ -5,6 +5,11 @@ directories:
 files:
   - dist/**
   - package.json
+  - from: ../../frontend/public
+    to: assets
+    filter:
+      - tradevelocity-logo.png
+      - icon-192.png
 win:
   icon: assets/tradevelocity.ico
   target:

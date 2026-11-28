@@ -13,6 +13,7 @@ const quoteStyles = {baseline: "Baseline", line: "Line", area: "Area"};
 
 export function DataState({error, retry, loading}: {error: string; retry: () => void; loading: string}) {
   return <div className="tv2-data-state" role={error ? "alert" : "status"}>
+    {!error && <span className="tv2-loading-dot" aria-hidden="true" />}
     <span>{error || loading}</span>{error && <button className="tv2-button tv2-outline" onClick={retry}>Retry</button>}
   </div>;
 }

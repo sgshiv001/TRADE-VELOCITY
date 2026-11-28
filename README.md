@@ -1,10 +1,12 @@
 # TradeVelocity
 
+<img src="docs/assets/tradevelocity-icon.png" width="72" height="72" alt="TradeVelocity silver TV logo">
+
 TradeVelocity is a paper trading simulator we built for our Advanced Data Structures and Algorithms project at Bennett University. Start with ₹10 lakh in virtual funds, place limit orders, and see how the shared order book handles each fill. PostgreSQL saves your live account across the web, Windows, and Android. All trading is simulated.
 
 [Open the live app](https://gettradevelocity.onrender.com) · [Downloads](#downloads) · [Project website](https://sgshiv001.github.io/TRADE-VELOCITY/) · [Presentation demo](docs/presentation-2.1.0.md)
 
-![Historical price chart from the TradeVelocity 2.0 public preview](docs/assets/trading-preview.webp)
+![TradeVelocity 2.1.2 trading terminal with a sample shared order and historical market data](docs/assets/trading-preview.webp)
 
 ## Try a paper trade
 
@@ -34,8 +36,8 @@ The [matching engine](src/stock_engine/) uses heaps for best-price lookup, AVL t
 | Device | Open or download | Preview details |
 | --- | --- | --- |
 | Web | [Open TradeVelocity](https://gettradevelocity.onrender.com) | The free host may take a moment to wake up. |
-| Windows x64 | [Download TradeVelocity 2.1.0](https://github.com/sgshiv001/TRADE-VELOCITY/releases/download/v2.1.0/TradeVelocity-2.1.0-Windows-x64.exe) | Standalone portable EXE with the live workspace and an offline demo. The build is unsigned. |
-| Android | [Download TradeVelocity 2.1.1](https://github.com/sgshiv001/TRADE-VELOCITY/releases/download/android-v2.1.1/TradeVelocity-2.1.1-Android.apk) | Opens the live workspace inside the Android app. Requires Android 7.0 or later and an internet connection. |
+| Windows x64 | [Download TradeVelocity 2.1.2](https://github.com/sgshiv001/TRADE-VELOCITY/releases/download/v2.1.2/TradeVelocity-2.1.2-Windows-x64.exe) | Standalone portable EXE with the live workspace and an offline demo. The build is unsigned. |
+| Android | [Download TradeVelocity 2.1.2](https://github.com/sgshiv001/TRADE-VELOCITY/releases/download/android-v2.1.2/TradeVelocity-2.1.2-Android.apk) | Opens the live workspace inside the Android app. Requires Android 7.0 or later and an internet connection. |
 
 The web and Android release adds an Intraday or Long term choice to the limit order ticket. The choice is saved in Orders. Close Intraday positions yourself. The simulator also supports cancelling resting shares and withdrawing available virtual funds.
 

@@ -1,10 +1,10 @@
 const github = "https://github.com/sgshiv001/TRADE-VELOCITY";
-export const releaseVersion = "2.1.0";
+export const releaseVersion = "2.1.2";
 const tag = `v${releaseVersion}`;
 export const releaseNotes = `${github}/releases/tag/${tag}`;
 export const windowsDownload = `${github}/releases/download/${tag}/TradeVelocity-${releaseVersion}-Windows-x64.exe`;
 export const releaseChecksums = `${github}/releases/download/${tag}/SHA256SUMS.txt`;
-export const androidVersion = "2.1.1";
+export const androidVersion = "2.1.2";
 const androidTag = `android-v${androidVersion}`;
 export const androidDownload = `${github}/releases/download/${androidTag}/TradeVelocity-${androidVersion}-Android.apk`;
 export const androidReleaseNotes = `${github}/releases/tag/${androidTag}`;
