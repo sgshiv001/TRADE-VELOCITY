@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useResource } from "../../../frontend/src/AdvancedPanels";
 import { api, inr, number, tradeTime } from "../../../frontend/src/api";
 import { MarketPrice, OrderTicket } from "../../../frontend/src/Trading";
-import type { Company, Depth, History, Lab, Quote } from "../../../frontend/src/types";
+import type { Company, Depth, History, Lab, Quote, SharedOrder } from "../../../frontend/src/types";
 import type { Theme } from "./Appearance";
 import { ChartStyle, ExchangeChartLink, MarketChart, type ChartMode } from "./MarketChart";
 import { QuoteChart, useQuoteSession, type QuoteChartMode } from "./QuoteChart";
@@ -25,6 +25,26 @@ function Levels({side, levels}: {side: "Bid" | "Ask"; levels: Depth[]}) {
       <i style={{width: `${level.quantity / max * 100}%`}} /><strong>{inr(level.price)}</strong><span>{number(level.quantity)}</span>
     </div>)}
     {!levels.length && <p>No resting {side === "Bid" ? "bids" : "asks"}</p>}
+  </div>;
+}
+
+function TraderOrderSide({side, orders}: {side: SharedOrder["side"]; orders: SharedOrder[]}) {
+  const [count, setCount] = useState(6);
+  const buy = side === "BUY";
+  const label = buy ? "Buy orders" : "Sell orders";
+  const rows = orders.filter(row => row.side === side)
+    .sort((a, b) => (buy ? Number(b.price) - Number(a.price) : Number(a.price) - Number(b.price))
+      || a.sequence - b.sequence);
+  return <div className={buy ? "tv2-bids" : "tv2-asks"}>
+    <h3>{label} <span>{rows.length}</span></h3>
+    {rows.length ? <table aria-label={label} className="tv2-trader-orders">
+      <thead><tr><th>Limit price</th><th>Open shares</th></tr></thead>
+      <tbody>{rows.slice(0, count).map(row => <tr key={row.sequence}>
+        <td><strong>{inr(row.price)}</strong>{row.own && <small>Your order</small>}</td>
+        <td>{number(row.remaining)}</td>
+      </tr>)}</tbody>
+    </table> : <p>No open trader {buy ? "bids" : "offers"}.</p>}
+    {rows.length > count && <button className="text-button" onClick={() => setCount(value => value + 12)}>Show more {label.toLowerCase()}</button>}
   </div>;
 }
 
@@ -91,6 +111,15 @@ export default function Terminal({symbol, company, funded, theme, revision, onli
       <MarketPrice quote={quote} />
     </div>
     {!online && <p className="tv2-info" role="status">You’re offline. Reconnect to submit an order.</p>}
+    {funded && <section className="tv2-surface tv2-shared-orders" aria-label="Shared trader orders">
+      <div className="tv2-panel-head"><h2>Shared trader orders · {symbol}</h2><a className="text-button" href="#paper-order-ticket">Place an order</a></div>
+      <p>Open paper orders from all trader accounts. To trade against the book, enter the displayed price on the opposite side.</p>
+      {book.error && <DataState error="Could not refresh shared orders." retry={book.reload} loading="" />}
+      {book.data?.trader_orders ? <div className="tv2-shared-order-sides">
+        <TraderOrderSide side="BUY" orders={book.data.trader_orders} />
+        <TraderOrderSide side="SELL" orders={book.data.trader_orders} />
+      </div> : !book.error && <DataState error="" retry={book.reload} loading="Loading shared orders…" />}
+    </section>}
     <div className="tv2-terminal">
       <div className="tv2-terminal-timeline"><section className="tv2-surface tv2-terminal-chart">
         <div className="tv2-panel-head"><h2>Price chart</h2><span className="tv2-badge">NSE · {symbol}</span></div>
@@ -129,11 +158,11 @@ export default function Terminal({symbol, company, funded, theme, revision, onli
             <td>{tradeTime(trade.timestamp)}</td><td>{inr(trade.price)}</td><td>{number(trade.quantity)}</td>
           </tr>)}</tbody></table></div> : <p>{book.data ? `No executions for ${symbol} yet.` : "Waiting for order book data."}</p>}
       </section></div>
-      <div className="tv2-terminal-ticket">
+      <div className="tv2-terminal-ticket" id="paper-order-ticket">
         {funded && <div className="tv2-ticket-balance"><span>Available <strong>{cash == null ? "—" : inr(cash)}</strong></span><span>Shares held <strong>{holdings == null ? "—" : number(holdings)}</strong></span></div>}
         {!book.data ? <DataState error={book.error} retry={book.reload} loading="Loading simulated order book…" />
           : <><OrderTicket key={symbol} symbol={symbol} lab={book.data} changed={refresh} quote={quote} shared={funded} funded={funded} local={local} availableShares={availableShares} />
-          <section className="tv2-surface tv2-depth"><div className="tv2-panel-head"><h2>Order book</h2><span className="tv2-badge">Simulated</span></div>
+          <section className="tv2-surface tv2-depth"><div className="tv2-panel-head"><h2>Price depth</h2><span className="tv2-badge">Simulated</span></div>
             <Levels side="Ask" levels={book.data.book.asks} /><Levels side="Bid" levels={book.data.book.bids} />
           </section></>}
       </div>

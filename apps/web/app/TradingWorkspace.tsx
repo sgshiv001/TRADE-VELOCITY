@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bell, BookOpen, BrainCircuit, ChartCandlestick, CircleHelp, Compass, History,
-  FlaskConical, LayoutDashboard, LogOut, Menu, MessageCircle, PanelLeftClose, Search, Settings,
-  ShieldCheck, Sparkles, Star, TrendingUp, Wallet, X,
+  FlaskConical, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, PanelLeftClose, Search, Settings,
+  ShieldCheck, Sparkles, Star, Sun, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Trader } from "../../../frontend/src/AccessGate";
 import AdminActivity, { useTraderActivity } from "../../../frontend/src/AdminActivity";
@@ -177,6 +177,13 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
             <select value={symbol} onChange={event => navigate(page, event.target.value)}>
               {[symbol, ...options.map(company => company.symbol).filter(value => value !== symbol)].map(value => <option key={value}>{value}</option>)}
             </select></label>
+          <button className="tv2-icon tv2-theme-toggle"
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            onClick={() => setAppearance(theme === "dark" ? "light" : "dark")}>
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+            <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
+          </button>
           {account && <button className="tv2-icon" onClick={() => navigate("notifications")}
             aria-label={`Notifications, ${inbox.data?.unread ?? 0} unread`}><Bell size={20} />{!!inbox.data?.unread && <i />}</button>}
           <button className="tv2-icon tv2-avatar" aria-label="Account settings" onClick={() => navigate("settings")}>

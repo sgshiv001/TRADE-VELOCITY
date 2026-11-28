@@ -150,6 +150,13 @@ export interface Depth {
   quantity: number;
   orders: number;
 }
+export interface SharedOrder {
+  sequence: number;
+  side: "BUY" | "SELL";
+  price: string;
+  remaining: number;
+  own: boolean;
+}
 export interface Trade {
   trade_id: number;
   symbol: string;
@@ -164,6 +171,7 @@ export interface Lab {
   total_trades: number;
   symbols: string[];
   orders: Order[];
+  trader_orders?: SharedOrder[];
   book: { symbol: string; bids: Depth[]; asks: Depth[] };
   trades: Trade[];
   events: number;

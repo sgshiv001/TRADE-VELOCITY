@@ -290,6 +290,71 @@ def test_shared_depth_updates_both_traders_and_survives_restart(backend, monkeyp
     assert set(row) == {"username", "active", "last_active_at", "orders", "executions"}
 
 
+def test_funded_trader_orders_are_visible_and_match_across_accounts(backend, monkeypatch):
+    from datetime import datetime, timezone
+    from stock_engine.companies import COMPANIES
+    from stock_engine.market_data import MarketQuotes
+
+    symbol = "QA" + uuid4().hex[:12].upper()
+    monkeypatch.setitem(COMPANIES, symbol, COMPANIES["RELIANCE"])
+    monkeypatch.setattr(MarketQuotes, "lookup", lambda *args, **kwargs: {
+        "price": 1800, "as_of": datetime.now(timezone.utc).isoformat(), "source": "Test fixture",
+    })
+    app = backend()
+    buyer, seller, outsider = (TestClient(app, base_url=ORIGIN) for _ in range(3))
+    buyer_trader, seller_trader = register(buyer), register(seller)
+    buyer_headers = {"X-Session-ID": buyer_trader["workspace_id"]}
+    seller_headers = {"X-Session-ID": seller_trader["workspace_id"]}
+    path = f"/api/paper?symbol={symbol}"
+    assert outsider.get(path).status_code == 401
+    assert buyer.get("/api/admin/activity").status_code == 403
+    assert seller.get("/api/admin/activity").status_code == 403
+
+    def place(client, headers, side, quantity, price):
+        result = client.post("/api/paper/orders", headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+            "order_id": uuid4().hex, "symbol": symbol, "side": side, "quantity": quantity,
+            "price": price, "confirmed": True,
+        })
+        assert result.is_success, result.text
+        return result.json()
+
+    assert seller.post(f"/api/paper/liquidity/{symbol}", headers=seller_headers).is_success
+    assert buyer.get(path, headers=buyer_headers).json()["trader_orders"] == []
+    assert place(seller, seller_headers, "BUY", 50, "1802.70")["filled"] == 50
+    offer = place(seller, seller_headers, "SELL", 6, "1804")
+    assert offer["remaining"] == 6
+    observed = buyer.get(path, headers=buyer_headers).json()
+    assert observed["orders"] == []
+    assert observed["trader_orders"] == [{"sequence": observed["trader_orders"][0]["sequence"], "side": "SELL",
+                                          "price": "1804", "remaining": 6, "own": False}]
+
+    socket_headers = {"Host": "tradevelocity.test", "Origin": ORIGIN,
+                      "Cookie": f"{COOKIE}={seller.cookies.get(COOKIE)}"}
+    with seller.websocket_connect(f"/api/live?session_id={seller_trader['workspace_id']}", headers=socket_headers) as socket:
+        assert socket.receive_json()["type"] == "connected"
+        bid = place(buyer, buyer_headers, "BUY", 100, "1800")
+        assert bid["remaining"] == 100
+        assert socket.receive_json() == {"type": "exchange_changed"}
+        visible = seller.get(path, headers=seller_headers).json()
+        assert [order["order_id"] for order in visible["orders"]] == [offer["order_id"]]
+        _, bid_row = visible["trader_orders"]
+        assert bid_row == {"sequence": bid_row["sequence"], "side": "BUY",
+                           "price": "1800", "remaining": 100, "own": False}
+        assert seller.delete(f"/api/paper/orders/{bid['order_id']}", headers=seller_headers).status_code == 404
+        matched = place(seller, seller_headers, "SELL", 40, "1800")
+        assert matched["filled"] == 40
+        assert float(matched["trades"][0]["price"]) == 1800
+        assert socket.receive_json() == {"type": "exchange_changed"}
+        assert seller.get(path, headers=seller_headers).json()["trader_orders"][-1] == {**bid_row, "remaining": 60}
+
+    restarted = TestClient(backend(), base_url=ORIGIN, cookies={COOKIE: buyer.cookies.get(COOKIE)})
+    state = restarted.get(path, headers=buyer_headers).json()
+    assert state["trader_orders"][-1] == {**bid_row, "remaining": 60, "own": True}
+    assert restarted.get("/api/account/portfolio", headers=buyer_headers).json()["holdings"][0]["quantity"] == 40
+    assert restarted.delete(f"/api/paper/orders/{bid['order_id']}", headers=buyer_headers).is_success
+    assert not any(row["side"] == "BUY" for row in restarted.get(path, headers=buyer_headers).json()["trader_orders"])
+
+
 def test_funded_wallet_commits_reserves_fills_and_credits_once(backend, monkeypatch):
     from datetime import datetime, timezone
     from stock_engine.market_data import MarketQuotes

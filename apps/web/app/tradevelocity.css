@@ -222,6 +222,7 @@
 .tv2-connection { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tv-muted); }
 .tv2-connection i[data-online="false"] { background: var(--tv-red); }
 .tv2-symbol-select select { font-family: var(--tv-mono); max-width: 140px; }
+.tv2 .tv2-theme-toggle { display: flex; justify-content: center; gap: 6px; border-color: var(--tv-line); white-space: nowrap; font-size: 12px; }
 .tv2-top-right .tv2-avatar { border-color: var(--tv-line); color: var(--tv-green); font: 700 12px var(--tv-mono); }
 .tv2-top-right button i { position: absolute; background: var(--tv-green); right: 5px; top: 5px; width: 6px; height: 6px; border-radius: 100%; }
 .tv2-icon.tv2-open-menu, .tv2-scrim { display: none; }
@@ -273,8 +274,19 @@
 .tv2-ohlc { min-height: 22px; gap: 10px; font: 11px/1.4 var(--tv-mono); color: var(--tv-muted); padding: 0 0 6px; }
 .tv2-ohlc strong { color: var(--tv-text); }
 .tv2-terminal { display: grid; grid-template-columns: minmax(0, 1fr) minmax(285px, 335px); gap: 14px; align-items: start; }
-.tv2-terminal-ticket { min-width: 0; }
+.tv2-terminal-ticket { min-width: 0; scroll-margin-top: 82px; }
 .tv2-terminal-timeline, .tv2-terminal-ticket { display: grid; gap: 12px; min-width: 0; }
+.tv2-shared-orders .tv2-panel-head { flex-wrap: wrap; }
+.tv2-shared-orders > p { margin-bottom: 12px; }
+.tv2-shared-order-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.tv2-shared-order-sides h3 { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; font-size: 14px; }
+.tv2-shared-order-sides h3 span, .tv2-trader-orders small { color: var(--tv-muted); }
+.tv2-trader-orders { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+.tv2-trader-orders th, .tv2-trader-orders td { border-bottom: 1px solid var(--tv-line); padding: 6px 3px; text-align: left; overflow-wrap: anywhere; }
+.tv2-trader-orders th { color: var(--tv-muted); font-size: 11px; }
+.tv2-trader-orders th:first-child { width: 58%; }
+.tv2-trader-orders :is(th, td):last-child { text-align: right; }
+.tv2-trader-orders small { display: block; }
 .tv2-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 14px; align-items: start; }
 .tv2-demo-steps { color: var(--tv-muted); line-height: 1.7; padding-inline-start: 22px; }
 .tv2-demo-steps li[data-completed="true"] { color: var(--tv-green); }
@@ -354,6 +366,7 @@
   .tv2-site-mobile a { display: block; padding: 5px; min-width: 110px; }
   .tv2-feature-grid { grid-template-columns: 1fr 1fr; }
   .tv2-terminal { grid-template-columns: minmax(0, 1fr); }
+  .tv2-terminal-ticket { grid-row: 1; }
 }
 @media (max-width: 760px) {
   .tv2-app, .tv2-app[data-compact="true"] { display: block; }
@@ -363,6 +376,7 @@
   .tv2-scrim { position: fixed; inset: 0; z-index: 9; background: #05080d99; border: 0; animation: tv2-fade-in var(--tv-motion-fast); }
   .tv2-top-search span { display: inline; }
   .tv2-top-search kbd, .tv2-connection, .tv2-collapse { display: none; }
+  .tv2-theme-toggle span { display: none; }
   .tv2-topbar { gap: 6px; }
   .tv2-top-right { gap: 3px; }
   .tv2-symbol-select select { max-width: 104px; font-size: 12px; }
@@ -376,6 +390,8 @@
   .tv2-site-width { width: calc(100% - 32px); }
   .tv2-top-search span { display: none; }
   .tv2-top-search { width: 38px; justify-content: center; margin-right: auto; }
+  .tv2-symbol-select select { max-width: 90px; }
+  .tv2-shared-order-sides { gap: 12px; }
   .tv2-work { padding-top: 17px; }
   .tv2-movers, .tv2-feature-grid { grid-template-columns: 1fr; }
   .tv2-site-footer { flex-wrap: wrap; justify-content: flex-start; gap: 13px; }

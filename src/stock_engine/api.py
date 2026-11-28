@@ -30,7 +30,7 @@ from starlette.concurrency import run_in_threadpool
 from .companies import COMPANIES
 from .desktop_signin import DesktopSignIn
 from .account_summary import account_portfolio, order_journal
-from .funded import refresh_virtual_depth, validate_limit
+from .funded import VIRTUAL_MAKER, refresh_virtual_depth, validate_limit
 from .web_assets import app_pages, inline_script_hashes
 from .analysis import analyze_history
 from .analyst import stock_analysis
@@ -880,12 +880,26 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
     def lab_state(request: Request, context: OrderBookDependency, symbol: str = "RELIANCE"):
         _, session = context
         owner = order_owner(request, context)
+        funded = is_funded(context)
         with session.lock:
             orders = session.lab.engine.active_orders()
             trades = trader_trades(session, owner)
+            trader_orders = []
+            if funded:
+                # Publish the open book for this symbol without account identifiers.
+                selected = symbol.upper()
+                for order in orders:
+                    order_owner_id = session.lab.owners.get(order["order_id"])
+                    if order["symbol"] == selected and order_owner_id not in (None, VIRTUAL_MAKER):
+                        trader_orders.append({
+                            "sequence": order["sequence"], "side": order["side"],
+                            "price": order["price"], "remaining": order["remaining"],
+                            "own": order_owner_id == owner,
+                        })
             if owner:
                 orders = [order for order in orders if session.lab.owners.get(order["order_id"]) == owner]
             return {"symbols": session.lab.engine.symbols(), "orders": orders,
+                    **({"trader_orders": trader_orders} if funded else {}),
                     "book": session.lab.engine.order_book(symbol, 30), "stats": session.lab.engine.symbol_stats(symbol),
                     "trades": jsonable_encoder(trades[-100:]), "events": len(session.lab.events),
                     "total_trades": len(trades), "revision": session.revision}
