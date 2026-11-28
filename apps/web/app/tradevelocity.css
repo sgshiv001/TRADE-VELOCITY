@@ -370,6 +370,9 @@
   .tv2-auth-intro h2 { margin-top: 25px; }
 }
 @media (max-width: 490px) {
+  .tv2 .metric-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tv2 .metric-card { min-width: 0; padding: 12px; }
+  .tv2 .metric-value { font-size: 18px; overflow-wrap: anywhere; }
   .tv2-site-width { width: calc(100% - 32px); }
   .tv2-top-search span { display: none; }
   .tv2-top-search { width: 38px; justify-content: center; margin-right: auto; }
