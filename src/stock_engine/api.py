@@ -57,6 +57,8 @@ class LabOrder(OrderRequest):
     order_id: str = Field(min_length=1, max_length=100)
     price: str | None = None
     confirmed: bool = False
+    trade_type: Literal["intraday", "long_term"] | None = None
+    cancel_buy_ids: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(default_factory=list, max_length=200)
 
 
 class Modification(BaseModel):
@@ -123,6 +125,10 @@ class PaperCredit(BaseModel):
     amount: int = Field(ge=1000, le=1000000, strict=True)
 
 
+class PaperWithdrawal(BaseModel):
+    amount: Decimal = Field(ge=Decimal("0.01"), max_digits=10, decimal_places=2)
+
+
 RequestKey = Annotated[str | None, Header(alias="Idempotency-Key", min_length=1, max_length=100, pattern=r"^[A-Za-z0-9.:_-]+$")]
 
 
@@ -142,7 +148,7 @@ class Session:
 
 def create_app(market: MarketData | None = None, data_dir: Path | None = None, serve_frontend: bool = True,
                security: SecuritySettings | None = None, database_url: str | None = None, offline: bool = False) -> FastAPI:
-    app = FastAPI(title="TradeVelocity", version="2.1.0", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="TradeVelocity", version="2.1.1", docs_url=None, redoc_url=None, openapi_url=None)
     settings = security or SecuritySettings.from_environment()
     app.state.data_dir = Path(data_dir) if data_dir is not None else Path(os.environ.get("TRADEVELOCITY_DATA_DIR",str(PROJECT_ROOT / ".marketlab" / "sessions")))
     app.state.store = store = create_store(app.state.data_dir, database_url)
@@ -370,6 +376,13 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
     def funded_credits(session, owner):
         return session.account_data.get("credits", {}).get(owner, [])
 
+    def record_wallet_entry(session, owner, amount, description):
+        entry = {"id": str(uuid4()), "amount": str(amount),
+                 "timestamp": datetime.now(timezone.utc).isoformat(), "description": description}
+        credits = {**session.account_data.get("credits", {}), owner: [*funded_credits(session, owner), entry]}
+        session.account_data = {**session.account_data, "credits": credits}
+        return entry
+
     @app.post("/api/account/funds")
     def add_funds(payload: PaperCredit, context: SessionDependency, key: RequestKey = None):
         if not accounts:
@@ -382,15 +395,27 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
 
         def credit():
             previous = funded_credits(session, owner)
-            if len(previous) >= 100:
+            if sum(Decimal(entry["amount"]) > 0 for entry in previous) >= 100:
                 raise HTTPException(409, "The practice wallet has reached its top-up limit")
-            entry = {"id": str(uuid4()), "amount": str(payload.amount),
-                     "timestamp": datetime.now(timezone.utc).isoformat(), "description": "Virtual funds added"}
-            credits = {**session.account_data.get("credits", {}), owner: [*previous, entry]}
-            session.account_data = {**session.account_data, "credits": credits}
-            return entry
+            return record_wallet_entry(session, owner, payload.amount, "Virtual funds added")
 
         return commit(funded, credit, fingerprint("add-funds", payload.model_dump()), private_key(owner, key))
+
+    @app.post("/api/account/funds/withdraw")
+    def withdraw_funds(payload: PaperWithdrawal, context: SessionDependency, key: RequestKey = None):
+        if not key:
+            raise HTTPException(400, "A request key is required to withdraw virtual funds")
+        owner, _ = context
+        funded = funded_context()
+        session = funded[1]
+
+        def withdraw():
+            wallet = account_portfolio(session.lab, owner, {}, funded_credits(session, owner))
+            if payload.amount > Decimal(wallet["available_cash"]):
+                raise HTTPException(409, "Enter an amount within your available virtual cash")
+            return record_wallet_entry(session, owner, -payload.amount, "Virtual funds withdrawn")
+
+        return commit(funded, withdraw, fingerprint("withdraw-funds", payload.model_dump(mode="json")), private_key(owner, key))
 
     @app.get("/api/account/notifications")
     def notifications(context: SessionDependency):
@@ -868,10 +893,15 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
     @app.get("/api/paper/order-history")
     @app.get("/api/exchange/order-history")
     @app.get("/api/lab/order-history")
-    def orders_history(request: Request, context: OrderBookDependency, offset: int = Query(0, ge=0)):
+    def orders_history(request: Request, context: OrderBookDependency, offset: int = Query(0, ge=0),
+                       status: Literal["all", "pending", "completed", "closed"] = "all"):
         session = context[1]
         with session.lock:
             rows = order_journal(session.lab, order_owner(request, context))
+        if status != "all":
+            statuses = {"pending": {"open", "partially_filled"}, "completed": {"filled"},
+                        "closed": {"cancelled", "expired"}}
+            rows = [row for row in rows if row["status"] in statuses[status]]
         return {"total": len(rows), "orders": rows[offset:offset + 50]}
 
     @app.get("/api/exchange/watchdog")
@@ -921,9 +951,18 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
                 if not order.confirmed or not order.price or not key:
                     raise HTTPException(400, "Confirm a limit order before submitting it")
                 validate_limit(session.lab, owner, order.symbol, order.side, order.quantity,
-                               order.price, funded_credits(session, owner))
-            return session.lab.place_order(order_id, order.symbol, order.side, order.quantity, order.price, owner=owner)
-        payload = order.model_dump(exclude={"confirmed"} if not is_funded(context) else None)
+                               order.price, funded_credits(session, owner), cancel_buy_ids=order.cancel_buy_ids)
+                for crossing_id in order.cancel_buy_ids:
+                    session.lab.cancel_order(crossing_id)
+            return session.lab.place_order(order_id, order.symbol, order.side, order.quantity, order.price,
+                                           owner=owner, trade_type=order.trade_type if is_funded(context) else None)
+        payload = order.model_dump()
+        if not is_funded(context):
+            payload.pop("confirmed")
+        if not is_funded(context) or payload["trade_type"] is None:
+            payload.pop("trade_type")
+        if not is_funded(context) or not payload["cancel_buy_ids"]:
+            payload.pop("cancel_buy_ids")
         return commit(context, place, fingerprint("place", payload), private_key(owner, key))
 
     @app.delete("/api/paper/orders/{order_id}")

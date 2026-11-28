@@ -43,7 +43,9 @@ class ExchangeSession:
             "depth_imbalance": (bids - asks) / max(1, bids + asks),
         })
 
-    def place_order(self, order_id: str, symbol: str, side: Side | str, quantity: int, price: str | int | None = None, *, timestamp=CURRENT_TIME, owner: str | None = None) -> OrderResult:
+    def place_order(self, order_id: str, symbol: str, side: Side | str, quantity: int, price: str | int | None = None, *, timestamp=CURRENT_TIME, owner: str | None = None, trade_type: str | None = None) -> OrderResult:
+        if trade_type not in (None, "intraday", "long_term"):
+            raise ValueError("Choose Intraday or Long term")
         timestamp = datetime.now(timezone.utc) if timestamp is CURRENT_TIME else timestamp
         book = self.engine.order_book(symbol, 30)
         result = self.engine.place_order(order_id, symbol, side, quantity, price, timestamp=timestamp)
@@ -56,6 +58,8 @@ class ExchangeSession:
         if owner is not None:
             self.events[-1]["owner"] = owner
             self.owners[order_id] = owner
+        if trade_type is not None:
+            self.events[-1]["trade_type"] = trade_type
         self._observe(result, symbol, quantity, book)
         return result
 
@@ -102,7 +106,7 @@ class ExchangeSession:
                         timestamp = timestamp.astimezone(timezone.utc)
                 if kind == "place":
                     session.place_order(event["order_id"], event["symbol"], event["side"], event["quantity"], event.get("price"),
-                                        timestamp=timestamp, owner=event.get("owner"))
+                                        timestamp=timestamp, owner=event.get("owner"), trade_type=event.get("trade_type"))
                 elif kind == "cancel":
                     if not session.cancel_order(event["order_id"]):
                         raise ValueError("order is not active")

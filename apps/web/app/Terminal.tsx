@@ -28,9 +28,9 @@ function Levels({side, levels}: {side: "Bid" | "Ask"; levels: Depth[]}) {
   </div>;
 }
 
-export default function Terminal({symbol, company, funded, theme, revision, online, refresh, holdings, cash, local = false}: {
+export default function Terminal({symbol, company, funded, theme, revision, online, refresh, holdings, availableShares, cash, local = false}: {
   symbol: string; company?: Company; funded: boolean; theme: Theme; revision: number; online: boolean;
-  refresh(): Promise<void>; holdings?: number; cash?: string; local?: boolean;
+  refresh(): Promise<void>; holdings?: number; availableShares?: number; cash?: string; local?: boolean;
 }) {
   const [period, setPeriod] = useState("3M");
   const [view, setView] = useState<"history" | "intraday">("history");
@@ -49,7 +49,8 @@ export default function Terminal({symbol, company, funded, theme, revision, onli
   const receivedQuote = reference.data ?? null;
   const quoteSession = useQuoteSession(symbol, receivedQuote);
   const quote = receivedQuote?.kind === "intraday" && quoteSession &&
-    Date.parse(receivedQuote.as_of ?? "") < quoteSession.points.at(-1)!.time * 1000 ? quoteSession.latest : receivedQuote;
+    Date.parse(receivedQuote.as_of ?? "") < quoteSession.points.at(-1)!.time * 1000 ? quoteSession.latest
+      : receivedQuote ?? (reference.error ? {symbol, price: null, kind: "unavailable" as const, source: null, as_of: null} : null);
   const executions = book.data?.trades.filter(trade => trade.symbol === symbol).slice(-8).reverse() ?? [];
 
   useEffect(() => {
@@ -87,7 +88,7 @@ export default function Terminal({symbol, company, funded, theme, revision, onli
   return <>
     <div className="tv2-heading"><div><span className="tv2-kicker">NSE · {company?.sector ?? "Paper trading"}</span>
       <h1>{company?.name ?? symbol}</h1><p>{symbol} · {funded ? "Funded paper trading" : "Local practice session"}</p></div>
-      <MarketPrice quote={quote ?? (reference.error ? {symbol, price: null, kind: "unavailable", source: null, as_of: null} : null)} />
+      <MarketPrice quote={quote} />
     </div>
     {!online && <p className="tv2-info" role="status">You’re offline. Reconnect to submit an order.</p>}
     <div className="tv2-terminal">
@@ -131,7 +132,7 @@ export default function Terminal({symbol, company, funded, theme, revision, onli
       <div className="tv2-terminal-ticket">
         {funded && <div className="tv2-ticket-balance"><span>Available <strong>{cash == null ? "—" : inr(cash)}</strong></span><span>Shares held <strong>{holdings == null ? "—" : number(holdings)}</strong></span></div>}
         {!book.data ? <DataState error={book.error} retry={book.reload} loading="Loading simulated order book…" />
-          : <><OrderTicket key={symbol} symbol={symbol} lab={book.data} changed={refresh} quote={quote} shared={funded} funded={funded} local={local} />
+          : <><OrderTicket key={symbol} symbol={symbol} lab={book.data} changed={refresh} quote={quote} shared={funded} funded={funded} local={local} availableShares={availableShares} />
           <section className="tv2-surface tv2-depth"><div className="tv2-panel-head"><h2>Order book</h2><span className="tv2-badge">Simulated</span></div>
             <Levels side="Ask" levels={book.data.book.asks} /><Levels side="Bid" levels={book.data.book.bids} />
           </section></>}

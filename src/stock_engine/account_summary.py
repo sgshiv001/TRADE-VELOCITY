@@ -59,6 +59,7 @@ def order_journal(exchange: ExchangeSession, owner: str | None) -> list[dict]:
             orders[order_id] = {
                 "order_id": order_id, "symbol": event["symbol"], "side": event["side"],
                 "order_type": "limit" if event["price"] is not None else "market",
+                "trade_type": event.get("trade_type"),
                 "requested_quantity": event["quantity"], "requested_price": event["price"],
                 "timestamp": event["timestamp"], "status": "open",
             }
@@ -84,7 +85,10 @@ def order_journal(exchange: ExchangeSession, owner: str | None) -> list[dict]:
 
 def account_portfolio(exchange: ExchangeSession, owner: str, market: dict,
                       credits: list[dict], references: dict | None = None) -> dict:
-    cash = contributed = STARTING_CASH + sum(Decimal(credit["amount"]) for credit in credits)
+    amounts = [Decimal(entry["amount"]) for entry in credits]
+    contributed = STARTING_CASH + sum(amount for amount in amounts if amount > 0)
+    withdrawn = sum((-amount for amount in amounts if amount < 0), Decimal(0))
+    cash = contributed - withdrawn
     realized = Decimal(0)
     positions: dict[str, Position] = {}
     last_match = {}
@@ -108,11 +112,15 @@ def account_portfolio(exchange: ExchangeSession, owner: str, market: dict,
                          "amount": decimal_string(-change * trade.price), "timestamp": trade.timestamp,
                          "description": f"{'Bought' if change > 0 else 'Sold'} {abs(change)} shares"})
     reserved = Decimal(0)
+    reserved_shares: dict[str, int] = {}
     for order in exchange.engine.active_orders():
         if exchange.owners.get(order["order_id"]) != owner:
             continue
         if order["side"] == "BUY":
             reserved += Decimal(order["price"]) * order["remaining"]
+        else:
+            symbol = order["symbol"]
+            reserved_shares[symbol] = reserved_shares.get(symbol, 0) + order["remaining"]
     holdings = []
     holdings_value = Decimal(0)
     unrealized = Decimal(0)
@@ -131,12 +139,13 @@ def account_portfolio(exchange: ExchangeSession, owner: str, market: dict,
         unrealized += pnl
         invested += position.cost
         holdings.append({"symbol": symbol, "quantity": position.quantity, "average_cost": decimal_string(position.cost / abs(position.quantity)),
+                         "available_quantity": max(0, position.quantity - reserved_shares.get(symbol, 0)),
                          "mark": decimal_string(mark), "mark_source": mark_source,
                          "mark_as_of": quote["as_of"] if quote else None,
                          "value": decimal_string(value), "pnl": decimal_string(pnl)})
     return {"currency": "INR", "cash": decimal_string(cash),
             "available_cash": decimal_string(cash - reserved), "reserved": decimal_string(reserved),
-            "contributed": decimal_string(contributed), "invested": decimal_string(invested),
+            "contributed": decimal_string(contributed), "withdrawn": decimal_string(withdrawn), "invested": decimal_string(invested),
             "holdings_value": decimal_string(holdings_value), "equity": decimal_string(cash + holdings_value),
             "realized": decimal_string(realized), "unrealized": decimal_string(unrealized),
             "holdings": holdings, "activity": [*reversed(activity), *reversed(credits)]}

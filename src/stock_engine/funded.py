@@ -12,7 +12,8 @@ VIRTUAL_MAKER = "tradevelocity-virtual-maker"
 
 
 def validate_limit(exchange: ExchangeSession, owner: str, symbol: str, side: str, quantity: int,
-                   price: str, credits: list[dict], replacing: dict | None = None):
+                   price: str, credits: list[dict], replacing: dict | None = None,
+                   cancel_buy_ids: list[str] | None = None):
     if not re.fullmatch(r"[0-9]{1,10}(?:\.[0-9]{1,2})?", price):
         raise ValueError("Enter a limit price with up to ten whole digits and two decimal places")
     symbol, side, price = exchange.engine._validate(symbol, side, quantity, price)
@@ -21,11 +22,17 @@ def validate_limit(exchange: ExchangeSession, owner: str, symbol: str, side: str
     active = exchange.engine.active_orders(symbol)
     mine = [order for order in active if exchange.owners.get(order["order_id"]) == owner
             and (not replacing or order["order_id"] != replacing["order_id"])]
+    crossing = set()
     for order in mine:
         resting_price = Decimal(order["price"])
         crosses = price >= resting_price if side == Side.BUY else price <= resting_price
         if order["side"] != side.value and crosses:
-            raise ValueError("Cancel the crossing order you already own before placing this order")
+            crossing.add(order["order_id"])
+    approved = set(cancel_buy_ids or ())
+    if approved and (side != Side.SELL or approved != crossing):
+        raise ValueError("Your open buys changed. Review the sell order again.")
+    if crossing - approved:
+        raise ValueError("Your own open order crosses this price. Cancel the conflicting order before continuing.")
     portfolio = account_portfolio(exchange, owner, {}, credits)
     if side == Side.BUY:
         available = Decimal(portfolio["available_cash"])
@@ -37,8 +44,7 @@ def validate_limit(exchange: ExchangeSession, owner: str, symbol: str, side: str
         owned = next((row["quantity"] for row in portfolio["holdings"] if row["symbol"] == symbol), 0)
         reserved = sum(order["remaining"] for order in mine if order["side"] == "SELL")
         if quantity > owned - reserved:
-            raise ValueError("Insufficient shares after open sell orders")
-    return symbol, side, price
+            raise ValueError("Insufficient available shares. Open buy orders become holdings only when they fill.")
 
 
 def refresh_virtual_depth(exchange: ExchangeSession, symbol: str, price: Decimal):

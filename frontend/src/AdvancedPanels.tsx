@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, inr, number, tradeTime } from "./api";
+import { tradeTypeLabels } from "./Trading";
+import type { Company } from "./types";
 
 export function PaperAccountStrip({symbol, revision}: {symbol: string; revision: number}) {
   const {data, error} = useResource<Wallet>("/account/portfolio", revision);
@@ -15,8 +17,8 @@ export function PaperAccountStrip({symbol, revision}: {symbol: string; revision:
 
 export type Wallet = {
   cash: string; available_cash: string; reserved: string; equity: string; invested: string;
-  realized: string; unrealized: string; contributed: string; holdings_value: string; market_as_of: string; market_source: string;
-  holdings: {symbol: string; quantity: number; average_cost: string; mark: string; mark_source: string; mark_as_of?: string | null; value: string; pnl: string}[];
+  realized: string; unrealized: string; contributed: string; withdrawn?: string; holdings_value: string; market_as_of: string; market_source: string;
+  holdings: {symbol: string; quantity: number; available_quantity?: number; average_cost: string; mark: string; mark_source: string; mark_as_of?: string | null; value: string; pnl: string}[];
   activity: {id: string; amount: string; timestamp: string | null; description: string; symbol?: string}[];
 };
 
@@ -24,6 +26,7 @@ export type Profile = {revision: number; name: string; watchlists: {name: string
 export type Executions = {unread: number; items: {id: number; symbol: string; price: number; quantity: number; timestamp: string | null; read: boolean}[]};
 type Journal = {total: number; orders: {
   order_id: string; symbol: string; side: string; order_type: string; requested_price: string | null;
+  trade_type?: keyof typeof tradeTypeLabels | null;
   filled_quantity: number; remaining_quantity: number; average_fill_price: string | null; timestamp: string | null; status: string;
 }[]};
 export type Analyst = {
@@ -65,18 +68,20 @@ export function PaperPortfolio({funds, revision}: {funds: boolean; revision: num
   const wallet = useResource<Wallet>("/account/portfolio", revision);
   const [input, setInput] = useState("");
   const [review, setReview] = useState(false);
+  const [action, setAction] = useState<"add" | "withdraw">("add");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState("");
   const pending = useRef<{amount: number; key: string} | null>(null);
-  async function add() {
+  const withdrawing = action === "withdraw";
+  async function moveFunds() {
     setBusy(true); setFailure("");
     const draft = pending.current ?? {amount: Number(input), key: crypto.randomUUID()};
     pending.current = draft;
     try {
-      await api("/account/funds", {method: "POST", body: JSON.stringify({amount: draft.amount}), requestKey: draft.key});
+      await api(withdrawing ? "/account/funds/withdraw" : "/account/funds", {method: "POST", body: JSON.stringify({amount: draft.amount}), requestKey: draft.key});
       pending.current = null;
-      setNotice(`Added ${inr(draft.amount)} in virtual funds.`);
+      setNotice(`${withdrawing ? "Withdrew" : "Added"} ${inr(draft.amount)} in virtual funds.`);
       setInput(""); setReview(false); wallet.reload();
     } catch (error) {
       if (error instanceof ApiError && error.status < 500) pending.current = null;
@@ -93,15 +98,23 @@ export function PaperPortfolio({funds, revision}: {funds: boolean; revision: num
         : [["Account value", inr(data.equity)], ["Holdings value", inr(data.holdings_value)], ["Realized P&L", inr(data.realized)], ["Unrealized P&L", inr(data.unrealized)]]} />
       {funds ? <>
         <section className="panel">
-          <h2>Add virtual funds</h2>
-          <form className="v1-inline" onSubmit={event => { event.preventDefault(); setReview(true); }}>
-            <label>Amount in INR<input type="number" required min={1000} max={1000000} step={1}
-              value={input} disabled={review || busy} onChange={event => setInput(event.target.value)} /></label>
-            {!review && <button className="primary-button">Review top-up</button>}
+          <h2>Manage virtual funds</h2>
+          <div className="title-actions" role="group" aria-label="Wallet action">
+            {(["add", "withdraw"] as const).map(value => <button key={value} className={action === value ? "primary-button" : "secondary-button"}
+              aria-pressed={action === value} disabled={review || busy} onClick={() => { setAction(value); setInput(""); setFailure(""); setNotice(""); }}>
+              {value === "add" ? "Add virtual funds" : "Withdraw virtual funds"}
+            </button>)}
+          </div>
+          {withdrawing && <p className="fine-print">{inr(data.available_cash)} available to withdraw. Pending buy orders reserve part of your cash.</p>}
+          <form className="v1-fit-form" onSubmit={event => { event.preventDefault(); setNotice(""); setFailure(""); setReview(true); }}>
+            <label>Amount in INR<input type="number" inputMode={withdrawing ? "decimal" : "numeric"} required min={withdrawing ? 0.01 : 1000}
+              max={withdrawing ? Number(data.available_cash) : 1000000} step={withdrawing ? 0.01 : 1}
+              placeholder="Enter amount" value={input} disabled={review || busy} onChange={event => setInput(event.target.value)} /></label>
+            {!review && <button className="primary-button">{withdrawing ? "Review withdrawal" : "Review top-up"}</button>}
           </form>
           {review && <div className="confirmation">
-            <p>Credit {inr(input)} to your paper account?</p>
-            <button className="primary-button" disabled={busy} onClick={() => void add()}>{pending.current ? "Retry top-up" : "Confirm top-up"}</button>
+            <p>{withdrawing ? `Withdraw ${inr(input)} from your paper account?` : `Credit ${inr(input)} to your paper account?`}</p>
+            <button className="primary-button" disabled={busy} onClick={() => void moveFunds()}>{pending.current ? "Retry" : withdrawing ? "Confirm withdrawal" : "Confirm top-up"}</button>
             <button className="secondary-button" disabled={busy || Boolean(pending.current)} onClick={() => setReview(false)}>Back</button>
           </div>}
           {notice && <p className="notice" role="status">{notice}</p>}
@@ -110,7 +123,7 @@ export function PaperPortfolio({funds, revision}: {funds: boolean; revision: num
         <section className="panel"><h2>Wallet activity</h2>{data.activity.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Entry</th><th>Amount</th></tr></thead><tbody>
           {[...data.activity].sort((a, b) => (b.timestamp ?? "").localeCompare(a.timestamp ?? "")).map(row =>
             <tr key={row.id}><td>{tradeTime(row.timestamp)}</td><td>{row.description}{row.symbol && ` · ${row.symbol}`}</td><td>{inr(row.amount)}</td></tr>)}
-        </tbody></table></div> : <p className="workspace-copy">You have no fills or top-ups yet.</p>}</section>
+        </tbody></table></div> : <p className="workspace-copy">Fills, top-ups, and withdrawals will appear here.</p>}</section>
       </> : <section className="panel"><h2>Holdings</h2>
         <p className="fine-print">{data.market_source} · Daily prices through {data.market_as_of}. Practice symbols use the last simulated fill.</p>
         {data.holdings.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Symbol</th><th>Shares</th><th>Average cost</th><th>Reference</th><th>Value</th><th>Open P&L</th></tr></thead><tbody>
@@ -125,19 +138,52 @@ export function PaperPortfolio({funds, revision}: {funds: boolean; revision: num
 export function Ledger({hosted, revision}: {hosted: boolean; revision: number}) {
   const [venue, setVenue] = useState(hosted ? "/paper" : "/lab");
   const [offset, setOffset] = useState(0);
-  const journal = useResource<Journal>(`${venue}/order-history?offset=${offset}`, revision);
+  const [status, setStatus] = useState("pending");
+  const [canceling, setCanceling] = useState("");
+  const [feedback, setFeedback] = useState({message: "", error: false});
+  const journal = useResource<Journal>(`${venue}/order-history?offset=${offset}&status=${status}`, revision);
+  async function cancel(order: Journal["orders"][number]) {
+    if (!window.confirm(`Cancel the remaining ${order.remaining_quantity} shares of ${order.symbol}?`)) return;
+    setCanceling(order.order_id);
+    setFeedback({message: "", error: false});
+    try {
+      await api(`${venue}/orders/${encodeURIComponent(order.order_id)}`, {method: "DELETE"});
+      setFeedback({message: `Cancelled the remaining shares of ${order.symbol}.`, error: false});
+    } catch (error) {
+      setFeedback({message: errorText(error), error: true});
+    } finally {
+      setCanceling("");
+      setOffset(0);
+      journal.reload();
+    }
+  }
   return <><Header title="Orders">Track how each order was handled by the matching engine.</Header>
     {hosted && <label className="v1-inline">Order book<select value={venue} onChange={event => { setVenue(event.target.value); setOffset(0); }}>
       <option value="/paper">Funded paper book</option><option value="/exchange">Shared practice book</option><option value="/lab">Private practice archive</option>
     </select></label>}
     <section className="panel">
+      <div className="title-actions" role="group" aria-label="Order status">
+        {[["pending", "Pending"], ["completed", "Completed"], ["closed", "Cancelled / expired"], ["all", "All orders"]].map(([value, label]) =>
+          <button key={value} className={status === value ? "primary-button" : "secondary-button"} aria-pressed={status === value}
+            onClick={() => { setOffset(0); setStatus(value); }}>{label}</button>)}
+      </div>
+      {feedback.message && <p className={feedback.error ? "notice error" : "notice"} role={feedback.error ? "alert" : "status"}>{feedback.message}</p>}
       {journal.error && <p className="notice error" role="alert">{journal.error}</p>}
-      {journal.data && <><div className="table-scroll"><table className="data-table"><thead><tr><th>Time</th><th>Symbol</th><th>Side</th><th>Type</th><th>Limit</th><th>Filled</th><th>Resting</th><th>Average fill</th><th>Status</th></tr></thead><tbody>
+      {!journal.data && !journal.error && <p role="status">Loading orders…</p>}
+      {journal.data && <>{journal.data.orders.some(row => row.remaining_quantity > 0) && venue !== "/lab" && <ul className="v1-active-orders">
+        {journal.data.orders.filter(row => row.remaining_quantity > 0).map(row => <li key={row.order_id}>
+          <strong>{row.symbol} · {row.side} · {row.filled_quantity} filled / {row.remaining_quantity} open · {inr(row.requested_price ?? 0)}</strong>
+          <button className="secondary-button" disabled={Boolean(canceling)} onClick={() => void cancel(row)}>
+            {canceling === row.order_id ? "Cancelling…" : "Cancel order"}
+          </button>
+        </li>)}
+      </ul>}
+      <div className="table-scroll"><table className="data-table"><thead><tr><th>Time</th><th>Symbol</th><th>Side</th><th>Type</th><th>Limit</th><th>Filled</th><th>Resting</th><th>Average fill</th><th>Status</th></tr></thead><tbody>
         {journal.data.orders.map(row => <tr key={row.order_id}><td>{tradeTime(row.timestamp)}</td><td>{row.symbol}</td><td>{row.side}</td>
-          <td>{row.order_type}</td><td>{row.requested_price ? inr(row.requested_price) : "—"}</td><td>{row.filled_quantity}</td>
+          <td>{row.trade_type ? tradeTypeLabels[row.trade_type] : row.order_type === "limit" ? "Limit" : "Market"}</td><td>{row.requested_price ? inr(row.requested_price) : "—"}</td><td>{row.filled_quantity}</td>
           <td>{row.remaining_quantity}</td><td>{row.average_fill_price ? inr(row.average_fill_price) : "—"}</td><td>{statusLabels[row.status]}</td></tr>)}
       </tbody></table></div>
-      {!journal.data.total && <p className="workspace-copy">No orders in this book yet.</p>}
+      {!journal.data.total && <p className="workspace-copy">{status === "pending" ? "No pending orders." : status === "completed" ? "No completed orders." : status === "closed" ? "No cancelled or expired orders." : "No orders in this book yet."}</p>}
       {journal.data.total > 50 && <div className="title-actions">
         <button className="secondary-button" disabled={!offset} onClick={() => setOffset(value => Math.max(0, value - 50))}>Previous orders</button>
         <button className="secondary-button" disabled={offset + 50 >= journal.data.total} onClick={() => setOffset(value => value + 50)}>Next orders</button>
@@ -163,7 +209,9 @@ export function Inbox({revision}: {revision: number}) {
     </section></>;
 }
 
-export function EditLists({profile, save, select}: {profile: Profile; save(draft: Profile): Promise<Profile>; select(symbol: string): void}) {
+export function EditLists({profile, save, select, companies = []}: {
+  profile: Profile; save(draft: Profile): Promise<Profile>; select(symbol: string): void; companies?: Company[];
+}) {
   const [draft, setDraft] = useState(profile);
   const [selected, setSelected] = useState(0);
   const [stock, setStock] = useState("");
@@ -173,11 +221,15 @@ export function EditLists({profile, save, select}: {profile: Profile; save(draft
   function update(patch: Partial<typeof list>) {
     setDraft(value => ({...value, watchlists: value.watchlists.map((row, index) => index === selected ? {...row, ...patch} : row)}));
   }
-  function addStock(event: FormEvent) {
-    event.preventDefault();
-    const symbol = stock.trim().toUpperCase();
-    if (!list.symbols.includes(symbol) && list.symbols.length < 50) update({symbols: [...list.symbols, symbol]});
+  const query = stock.trim().toLowerCase();
+  const matches = query ? companies.filter(company =>
+    `${company.symbol} ${company.name}`.toLowerCase().includes(query)).slice(0, 6) : [];
+  function addStock(symbol: string) {
+    if (list.symbols.includes(symbol)) { setNotice(`${symbol} is already in this watchlist.`); return; }
+    if (list.symbols.length >= 50) { setNotice("This watchlist holds up to 50 symbols."); return; }
+    update({symbols: [...list.symbols, symbol]});
     setStock("");
+    setNotice(`Added ${symbol} to the draft. Save watchlists to sync.`);
   }
   async function commit() {
     setBusy(true);
@@ -195,9 +247,23 @@ export function EditLists({profile, save, select}: {profile: Profile; save(draft
         setDraft({...draft, watchlists: draft.watchlists.filter((_, index) => index !== selected)}); setSelected(0);
       }}>Remove list</button></div>
     <label className="v1-inline">List name<input value={list.name} maxLength={50} onChange={event => update({name: event.target.value})} /></label>
-    <form className="v1-inline" onSubmit={addStock}><label>Stock symbol<input required maxLength={16} pattern={String.raw`[A-Za-z][A-Za-z0-9.&\-]*`} value={stock} onChange={event => setStock(event.target.value)} /></label><button className="secondary-button">Add symbol</button></form>
+    <form className="v1-fit-form" onSubmit={event => {
+      event.preventDefault();
+      const exact = matches.find(company => company.name.toLowerCase() === query || company.symbol.toLowerCase() === query);
+      if (exact) addStock(exact.symbol);
+      else if (matches.length === 1) addStock(matches[0].symbol);
+      else if (!matches.length && /^[a-z][a-z0-9.&-]{0,15}$/.test(query)) addStock(query.toUpperCase());
+      else setNotice("Choose a company from the results or enter its NSE symbol.");
+    }}>
+      <label>Company name or symbol<input required maxLength={80} placeholder="e.g. Reliance Industries" value={stock} onChange={event => setStock(event.target.value)} /></label>
+      <button className="secondary-button">Add stock</button>
+    </form>
+    {matches.length > 0 && <ul className="v1-active-orders" aria-label="Matching companies">
+      {matches.map(company => <li key={company.symbol}><span><strong>{company.name}</strong> · {company.symbol}</span>
+        <button className="secondary-button" onClick={() => addStock(company.symbol)}>Add {company.symbol}</button></li>)}
+    </ul>}
     {list.symbols.map((symbol, index) => <div key={symbol} className="v1-symbol">
-      <button className="text-button" onClick={() => select(symbol)}>{symbol}</button>
+      <button className="text-button" onClick={() => select(symbol)}>{companies.find(company => company.symbol === symbol)?.name ?? ""} <small>{symbol}</small></button>
       <button className="secondary-button" disabled={!index} aria-label={`Move ${symbol} up`} onClick={() => {
         const symbols = [...list.symbols]; [symbols[index - 1], symbols[index]] = [symbols[index], symbols[index - 1]]; update({symbols});
       }}>Move up</button>

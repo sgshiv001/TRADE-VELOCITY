@@ -89,6 +89,7 @@ test("order lifecycle, live second tab, export, import and timestamp preservatio
   await page.getByLabel("New remaining shares").fill("4"); await page.getByLabel("New limit price").fill("101");
   await page.getByRole("button", {name:"Save amendment", exact:true}).click();
   await expect(page.getByRole("status").filter({hasText:"Amended"})).toBeVisible();
+  page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", {name:"Cancel order", exact:true}).click();
   await expect(page.getByText("No active orders for this symbol.", {exact:true})).toBeVisible();
   const original = await state(request,id);
@@ -236,7 +237,7 @@ test("private access gate UI rejects bad input, signs in and signs out without s
   await expect(page.getByRole("heading",{name:"Unlock your workspace"})).toBeVisible();
   await page.getByLabel("Workspace access key").fill("wrong");
   await page.getByRole("button",{name:"Sign in",exact:true}).click();
-  await expect(page.getByRole("alert")).toHaveText("Access key is invalid");
+  await expect(page.getByRole("alert").filter({hasText:"Access key is invalid"})).toBeVisible();
   await page.getByLabel("Workspace access key").fill("UI-test-only-key");
   await page.getByRole("button",{name:"Sign in",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Workspace overview"})).toBeVisible();

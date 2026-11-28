@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bell, BookOpen, BrainCircuit, ChartCandlestick, CircleHelp, Compass, History,
   FlaskConical, LayoutDashboard, LogOut, Menu, MessageCircle, PanelLeftClose, Search, Settings,
-  Sparkles, Star, TrendingUp, Wallet, X,
+  ShieldCheck, Sparkles, Star, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Trader } from "../../../frontend/src/AccessGate";
-import { useTraderActivity } from "../../../frontend/src/AdminActivity";
+import AdminActivity, { useTraderActivity } from "../../../frontend/src/AdminActivity";
 import { EditLists, Inbox, Ledger, PaperPortfolio, useResource, type Executions, type Profile, type Wallet as WalletData } from "../../../frontend/src/AdvancedPanels";
 import { api } from "../../../frontend/src/api";
 import { desktopView } from "../../../frontend/src/desktopView";
@@ -36,18 +36,19 @@ const groups = [
   {title: "Account", pages: [
     {id: "notifications", label: "Notifications", icon: Bell, account: true}, {id: "settings", label: "Settings", icon: Settings},
     {id: "help", label: "Help", icon: CircleHelp},
+    {id: "admin", label: "Admin activity", icon: ShieldCheck, account: true, admin: true},
   ]},
 ] as const;
 
 type Page = typeof groups[number]["pages"][number]["id"];
 
-const menuPages = groups.flatMap(group => [...group.pages] as {id: Page; label: string; icon: typeof Wallet; account?: boolean}[]);
+const menuPages = groups.flatMap(group => [...group.pages] as {id: Page; label: string; icon: typeof Wallet; account?: boolean; admin?: boolean}[]);
 const symbolPattern = /^[A-Z][A-Z0-9.&-]{0,15}$/;
 const sectionLoading = "Loading account information…";
 
-function route(account: boolean) {
+function route(account: boolean, admin: boolean) {
   const parameters = new URLSearchParams(location.search);
-  const page = menuPages.find(entry => entry.id === parameters.get("view") && (!entry.account || account))?.id;
+  const page = menuPages.find(entry => entry.id === parameters.get("view") && (!entry.account || account) && (!entry.admin || admin))?.id;
   const symbol = parameters.get("symbol");
   return {page: page ?? (desktopView() === "trader" ? "trade" : "overview"), symbol: symbol && symbolPattern.test(symbol) ? symbol : "RELIANCE"} as const;
 }
@@ -61,7 +62,8 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
   offline?: boolean;
 }) {
   const account = Boolean(trader);
-  const [selection, setSelection] = useState(() => route(account));
+  const admin = trader?.admin === true;
+  const [selection, setSelection] = useState(() => route(account, admin));
   const {page, symbol} = selection;
   const [compact, setCompact] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -77,16 +79,17 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
   const inbox = useResource<Executions>(account ? "/account/notifications" : null, revision);
   const options = market.data?.companies ?? [];
   const selected = options.find(company => company.symbol === symbol);
+  const position = wallet.data?.holdings.find(row => row.symbol === symbol);
   const watched = profile.data?.watchlists[0]?.symbols ?? [];
   const refresh = useCallback(async () => { setRevision(value => value + 1); }, []);
   const live = useLiveSession(refresh);
   useTraderActivity(account);
 
   useEffect(() => {
-    function handleHistory() { setSelection(route(account)); }
+    function handleHistory() { setSelection(route(account, admin)); }
     window.addEventListener("popstate", handleHistory);
     return () => window.removeEventListener("popstate", handleHistory);
-  }, [account]);
+  }, [account, admin]);
 
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
@@ -142,6 +145,8 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
 
   const filtered = options.filter(company =>
     `${company.symbol} ${company.name}`.toLowerCase().includes(search.trim().toLowerCase())).slice(0, 10);
+  const typedSymbol = search.trim().toUpperCase();
+  const fallbackSymbol = symbolPattern.test(typedSymbol) && !options.some(company => company.symbol === typedSymbol) && !filtered.length;
 
   return <div className="tv2 tv2-app" data-tv-theme={theme} data-compact={compact}>
     <a className="tv2-skip" href="#workspace-main">Skip to workspace</a>
@@ -151,7 +156,7 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
         onClick={() => setCompact(value => !value)}><PanelLeftClose size={17} /></button></div>
       <nav aria-label="Main navigation">
         {groups.map(group => {
-          const pages = menuPages.filter(entry => group.pages.some(item => item.id === entry.id) && (!entry.account || account));
+          const pages = menuPages.filter(entry => group.pages.some(item => item.id === entry.id) && (!entry.account || account) && (!entry.admin || admin));
           return <div className="tv2-nav-group" key={group.title}><span>{group.title}</span>
             {pages.map(({id, label, icon: Icon}) => <button key={id} title={label} aria-label={label} aria-current={page === id ? "page" : undefined}
               onClick={() => navigate(id)}><Icon size={17} /><span>{label}</span></button>)}
@@ -191,11 +196,12 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
           </>}
           {page === "trade" && <Terminal key={symbol} symbol={symbol} company={selected} funded={account} revision={revision} theme={theme}
             local={offline} online={offline || live.online} refresh={refresh} cash={wallet.data?.available_cash}
-            holdings={wallet.data ? wallet.data.holdings.find(row => row.symbol === symbol)?.quantity ?? 0 : undefined} />}
+            holdings={wallet.data ? position?.quantity ?? 0 : undefined}
+            availableShares={wallet.data ? position ? position.available_quantity : 0 : undefined} />}
           {page === "demo" && <PresentationDemo />}
           {page === "markets" && <Explore market={market.data} error={market.error} retry={market.reload} trade={value => navigate("trade", value)}
             watched={watched} toggle={profile.data ? value => void toggle(value) : undefined} />}
-          {page === "watchlist" && (profile.data ? <EditLists profile={profile.data} save={saveProfile} select={value => navigate("trade", value)} />
+          {page === "watchlist" && (profile.data ? <EditLists profile={profile.data} companies={options} save={saveProfile} select={value => navigate("trade", value)} />
             : <DataState error={profile.error} retry={profile.reload} loading={sectionLoading} />)}
           {(page === "portfolio" || page === "funds") && <PaperPortfolio funds={page === "funds"} revision={revision} />}
           {page === "orders" && <Ledger revision={revision} hosted={account} />}
@@ -203,6 +209,7 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
           {(page === "analyst" || page === "predictions" || page === "recommendations" || page === "assistant") &&
             <Intelligence key={symbol + page} symbol={symbol} mode={page} wallet={wallet.data} trade={() => navigate("trade")} />}
           {page === "notifications" && <Inbox revision={revision} />}
+          {page === "admin" && admin && <AdminActivity />}
           {page === "settings" && <>
             <div className="tv2-heading"><div><h1>Settings</h1><p>{trader?.username ?? "Local workspace"}</p></div></div>
             <section className="tv2-surface tv2-settings"><h2>Appearance</h2>
@@ -230,9 +237,10 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
       <div className="tv2-panel-head"><h2 id="tv2-search-title">Find a stock or page</h2><button className="tv2-icon" onClick={() => searchDialog.current?.close()} aria-label="Close search"><X size={20} /></button></div>
       <input aria-label="Search query" placeholder="Search by symbol, company, or page" value={search} onChange={event => setSearch(event.target.value)} />
       <div className="tv2-search-results">
-        {filtered.map(company => <button key={company.symbol} onClick={() => navigate(page === "overview" || page === "markets" ? "trade" : page, company.symbol)}>
+        {filtered.map(company => <button className="tv2-stock-result" key={company.symbol} onClick={() => navigate("trade", company.symbol)}>
           <strong>{company.symbol}</strong><span>{company.name}</span></button>)}
-        {menuPages.filter(item => (!item.account || account) && item.label.toLowerCase().includes(search.trim().toLowerCase())).slice(0, 6)
+        {fallbackSymbol && <button className="tv2-stock-result" onClick={() => navigate("trade", typedSymbol)}><strong>{typedSymbol}</strong><span>Open NSE symbol</span></button>}
+        {menuPages.filter(item => (!item.account || account) && (!item.admin || admin) && item.label.toLowerCase().includes(search.trim().toLowerCase())).slice(0, 6)
           .map(item => <button key={item.id} onClick={() => navigate(item.id)}><item.icon size={14} /><span>{item.label}</span></button>)}
       </div>
     </dialog>

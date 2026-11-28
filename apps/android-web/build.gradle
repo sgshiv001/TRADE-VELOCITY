@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application' version '9.4.1'
+}
+
+android {
+    namespace 'com.tradevelocity.nativeapp'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.tradevelocity.nativeapp'
+        minSdk 24
+        targetSdk 36
+        versionCode 7
+        versionName '2.1.1'
+    }
+
+    signingConfigs {
+        release {
+            def keyPath = providers.environmentVariable('TRADEVELOCITY_ANDROID_KEYSTORE').orNull
+            if (keyPath) {
+                storeFile file(keyPath)
+                storePassword providers.environmentVariable('TRADEVELOCITY_ANDROID_STORE_PASSWORD').orNull
+                keyAlias providers.environmentVariable('TRADEVELOCITY_ANDROID_KEY_ALIAS').orNull
+                keyPassword providers.environmentVariable('TRADEVELOCITY_ANDROID_KEY_PASSWORD').orNull
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+        }
+    }
+}

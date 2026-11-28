@@ -309,10 +309,10 @@ def test_funded_wallet_commits_reserves_fills_and_credits_once(backend, monkeypa
     assert buyer.post(url, headers=headers, json={**order, "quantity": 10_000, "confirmed": True}).status_code == 400
     seeded = buyer.post("/api/paper/liquidity/RELIANCE", headers={**base, "Idempotency-Key": "seed-1"})
     assert seeded.is_success and seeded.json()["simulated"]
-    accepted = buyer.post(url, headers=headers, json={**order, "confirmed": True})
+    accepted = buyer.post(url, headers=headers, json={**order, "confirmed": True, "trade_type": "intraday"})
     assert accepted.is_success, accepted.text
     assert accepted.json()["filled"] == 5
-    assert buyer.post(url, headers=headers, json={**order, "confirmed": True}).json() == accepted.json()
+    assert buyer.post(url, headers=headers, json={**order, "confirmed": True, "trade_type": "intraday"}).json() == accepted.json()
 
     credit_headers = {**base, "Idempotency-Key": "credit-1"}
     credit = buyer.post("/api/account/funds", headers=credit_headers, json={"amount": 1000}).json()
@@ -327,13 +327,35 @@ def test_funded_wallet_commits_reserves_fills_and_credits_once(backend, monkeypa
     assert wallet["reserved"] == "240.00"
     assert wallet["available_cash"] == "1000259.25"
     assert wallet["holdings"][0]["quantity"] == 5
+    assert wallet["holdings"][0]["available_quantity"] == 5
     assert restarted.get("/api/account/notifications", headers=base).json()["unread"] == 1
     assert restarted.post("/api/account/notifications/read", headers=base).is_success
     assert restarted.get("/api/account/notifications", headers=base).json()["unread"] == 0
-    assert restarted.delete(f"/api/paper/orders/{resting['order_id']}", headers=base).is_success
+    withdrawal = "/api/account/funds/withdraw"
+    withdraw_headers = {**base, "Idempotency-Key": "withdraw-1"}
+    assert restarted.post(withdrawal, headers=withdraw_headers, json={"amount": "1000259.26"}).status_code == 409
+    entry = restarted.post(withdrawal, headers=withdraw_headers, json={"amount": "125.25"})
+    assert entry.is_success, entry.text
+    assert restarted.post(withdrawal, headers=withdraw_headers, json={"amount": "125.25"}).json() == entry.json()
+    wallet = restarted.get("/api/account/portfolio", headers=base).json()
+    assert wallet["available_cash"] == "1000134.00"
+    assert wallet["withdrawn"] == "125.25"
+    assert wallet["contributed"] == "1001000.00"
+
+    sell = {**order, "side": "SELL", "price": "80", "quantity": 2, "confirmed": True, "trade_type": "long_term"}
+    assert restarted.post(url, headers={**base, "Idempotency-Key": "sell-1"}, json=sell).status_code == 400
+    invalid = {**sell, "cancel_buy_ids": [resting["order_id"]], "quantity": 6}
+    assert restarted.post(url, headers={**base, "Idempotency-Key": "sell-2"}, json=invalid).status_code == 400
+    assert restarted.get("/api/paper/order-history?status=pending", headers=base).json()["orders"][0]["order_id"] == resting["order_id"]
+    clean_sell = {**sell, "cancel_buy_ids": [resting["order_id"]]}
+    response = restarted.post(url, headers={**base, "Idempotency-Key": "sell-3"}, json=clean_sell)
+    assert response.is_success, response.text
+    assert response.json()["filled"] == 2
     assert restarted.get("/api/account/portfolio", headers=base).json()["reserved"] == "0.00"
-    statuses = [row["status"] for row in restarted.get("/api/paper/order-history", headers=base).json()["orders"]]
-    assert statuses == ["cancelled", "filled"]
+    completed = restarted.get("/api/paper/order-history?status=completed", headers=base).json()["orders"]
+    assert [row["trade_type"] for row in completed] == ["long_term", "intraday"]
+    closed = restarted.get("/api/paper/order-history?status=closed", headers=base).json()["orders"]
+    assert [(row["order_id"], row["status"]) for row in closed] == [(resting["order_id"], "cancelled")]
 
 
 def test_market_follow_keeps_resting_orders_and_discards_older_quotes(backend, monkeypatch):
