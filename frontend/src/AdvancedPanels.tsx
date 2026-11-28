@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, inr, number, tradeTime } from "./api";
 import { tradeTypeLabels } from "./Trading";
 import type { Company } from "./types";
