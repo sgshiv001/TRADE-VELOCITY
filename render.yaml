@@ -1,14 +1,7 @@
 services:
-  - type: web
-    name: gettradevelocity
-    runtime: docker
-    plan: free
-    dockerfilePath: ./deploy/Dockerfile
-    healthCheckPath: /api/ready
-    envVars:
-      - key: TRADEVELOCITY_MODE
-        value: accounts
-      - key: TRADEVELOCITY_DATA_DIR
-        value: /data/sessions
-      - key: DATABASE_URL
-        sync: false
+  - type: static
+    name: tradevelocity-web
+    env: static
+    buildCommand: pnpm --filter @tradevelocity/web build
+    publishPath: .next
+    domain: gettradevelocity.onrender.a
