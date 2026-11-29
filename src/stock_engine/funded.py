@@ -11,6 +11,39 @@ from .session import ExchangeSession
 VIRTUAL_MAKER = "tradevelocity-virtual-maker"
 
 
+class SharedOrderChanged(ValueError):
+    pass
+
+
+def matching_trader_orders(exchange: ExchangeSession, owner: str, symbol: str, side: str,
+                          quantity: int, price: str, take_sequence: int | None = None) -> tuple[str, ...]:
+    """Keep price-time priority within the trader book before using simulated liquidity."""
+    limit = Decimal(price)
+    buy = side == Side.BUY
+
+    def eligible(order):
+        counterparty = exchange.owners.get(order["order_id"])
+        resting = Decimal(order["price"])
+        return (counterparty not in (None, VIRTUAL_MAKER, owner) and order["side"] != side
+                and (resting <= limit if buy else resting >= limit))
+
+    candidates = [order for order in exchange.engine.active_orders(symbol) if eligible(order)]
+    if take_sequence is not None:
+        for order in candidates:
+            if order["sequence"] == take_sequence and Decimal(order["price"]) == limit and order["remaining"] >= quantity:
+                return (order["order_id"],)
+        raise SharedOrderChanged("This trader order has changed or filled. Select an open bid or offer and review the current shares.")
+
+    candidates.sort(key=lambda order: (Decimal(order["price"]) * (1 if buy else -1), order["sequence"]))
+    matched = []
+    for order in candidates:
+        matched.append(order["order_id"])
+        quantity -= order["remaining"]
+        if quantity <= 0:
+            break
+    return tuple(matched)
+
+
 def validate_limit(exchange: ExchangeSession, owner: str, symbol: str, side: str, quantity: int,
                    price: str, credits: list[dict], replacing: dict | None = None,
                    cancel_buy_ids: list[str] | None = None):
@@ -52,8 +85,15 @@ def refresh_virtual_depth(exchange: ExchangeSession, symbol: str, price: Decimal
     if price < Decimal("0.02"):
         raise ValueError("The reference price is too small for paper depth")
     gap = max(Decimal("0.01"), (price * Decimal("0.0015")).quantize(Decimal("0.01")))
+    bid, ask = price - gap, price + gap
+    tick = Decimal("0.01")
     for order in exchange.engine.active_orders(symbol):
         if exchange.owners.get(order["order_id"]) == VIRTUAL_MAKER:
             exchange.cancel_order(order["order_id"])
-    for side, level in (("BUY", price - gap), ("SELL", price + gap)):
-        exchange.place_order(f"SIM-{uuid4()}", symbol, side, 100, str(level), owner=VIRTUAL_MAKER)
+        elif order["side"] == "BUY":
+            ask = max(ask, Decimal(order["price"]) + tick)
+        else:
+            bid = min(bid, Decimal(order["price"]) - tick)
+    for side, level in (("BUY", bid), ("SELL", ask)):
+        if level > 0:
+            exchange.place_order(f"SIM-{uuid4()}", symbol, side, 100, str(level), owner=VIRTUAL_MAKER)

@@ -50,7 +50,8 @@ function route(account: boolean, admin: boolean) {
   const parameters = new URLSearchParams(location.search);
   const page = menuPages.find(entry => entry.id === parameters.get("view") && (!entry.account || account) && (!entry.admin || admin))?.id;
   const symbol = parameters.get("symbol");
-  return {page: page ?? (desktopView() === "trader" ? "trade" : "overview"), symbol: symbol && symbolPattern.test(symbol) ? symbol : "RELIANCE"} as const;
+  return {page: page ?? (desktopView() === "trader" ? "trade" : "overview"), symbol: symbol && symbolPattern.test(symbol) ? symbol : "RELIANCE",
+    marketDetail: page === "markets" && parameters.get("detail") === "stock"} as const;
 }
 
 export default function TradingWorkspace({trader, signOut, appearance, setAppearance, theme, offline = false}: {
@@ -64,7 +65,7 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
   const account = Boolean(trader);
   const admin = trader?.admin === true;
   const [selection, setSelection] = useState(() => route(account, admin));
-  const {page, symbol} = selection;
+  const {page, symbol, marketDetail} = selection;
   const [compact, setCompact] = useState(false);
   const [menu, setMenu] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -102,13 +103,15 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
     return () => window.removeEventListener("keydown", keyboard);
   }, []);
 
-  function navigate(next: Page, nextSymbol = symbol) {
+  function navigate(next: Page, nextSymbol = symbol, detail = false) {
     const url = new URL(location.href);
     url.pathname = "/app";
     url.searchParams.set("view", next);
     url.searchParams.set("symbol", nextSymbol);
+    if (next === "markets" && detail) url.searchParams.set("detail", "stock");
+    else url.searchParams.delete("detail");
     if (url.href !== location.href) history.pushState(null, "", url);
-    setSelection({page: next, symbol: nextSymbol});
+    setSelection({page: next, symbol: nextSymbol, marketDetail: next === "markets" && detail});
     searchDialog.current?.close();
     setSearch("");
     setMenu(false);
@@ -174,7 +177,7 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
         <div className="tv2-top-right">
           <span className="tv2-connection" role="status"><i data-online={offline || live.online} />{offline ? "Offline demo" : !live.online ? "Offline" : live.connected ? "Connected" : "Syncing"}</span>
           <label className="tv2-symbol-select"><span className="tv2-visually-hidden">Select symbol</span>
-            <select value={symbol} onChange={event => navigate(page, event.target.value)}>
+            <select value={symbol} onChange={event => navigate(page, event.target.value, marketDetail)}>
               {[symbol, ...options.map(company => company.symbol).filter(value => value !== symbol)].map(value => <option key={value}>{value}</option>)}
             </select></label>
           <button className="tv2-icon tv2-theme-toggle"
@@ -201,13 +204,18 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
             {wallet.error && <DataState error={wallet.error} retry={wallet.reload} loading="" />}
             <Overview wallet={wallet.data} market={market.data} watched={watched} trade={value => navigate("trade", value)} onMarkets={() => navigate("markets")} />
           </>}
-          {page === "trade" && <Terminal key={symbol} symbol={symbol} company={selected} funded={account} revision={revision} theme={theme}
+          {marketDetail && <nav className="tv2-market-back" aria-label="Market navigation">
+            <button className="tv2-button tv2-outline" onClick={() => navigate("markets")}>← Back to Explore markets</button>
+          </nav>}
+          {(page === "trade" || marketDetail) && <Terminal key={symbol} symbol={symbol} company={selected} funded={account} revision={revision} theme={theme}
             local={offline} online={offline || live.online} refresh={refresh} cash={wallet.data?.available_cash}
             holdings={wallet.data ? position?.quantity ?? 0 : undefined}
             availableShares={wallet.data ? position ? position.available_quantity : 0 : undefined} />}
           {page === "demo" && <PresentationDemo />}
-          {page === "markets" && <Explore market={market.data} error={market.error} retry={market.reload} trade={value => navigate("trade", value)}
-            watched={watched} toggle={profile.data ? value => void toggle(value) : undefined} />}
+          {page === "markets" && <div className="tv2-market-list" hidden={marketDetail}>
+            <Explore market={market.data} error={market.error} retry={market.reload} trade={value => navigate("markets", value, true)}
+              watched={watched} toggle={profile.data ? value => void toggle(value) : undefined} />
+          </div>}
           {page === "watchlist" && (profile.data ? <EditLists profile={profile.data} companies={options} save={saveProfile} select={value => navigate("trade", value)} />
             : <DataState error={profile.error} retry={profile.reload} loading={sectionLoading} />)}
           {(page === "portfolio" || page === "funds") && <PaperPortfolio funds={page === "funds"} revision={revision} />}

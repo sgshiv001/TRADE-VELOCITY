@@ -11,10 +11,10 @@ TradeVelocity is a paper trading simulator we built for our Advanced Data Struct
 ## Try a paper trade
 
 1. [Create a trader account](https://gettradevelocity.onrender.com/signup) and follow or skip the first-run tutorial. You can reopen it from **Help**.
-2. Open the **Trading Terminal**, choose a supported stock, and check its timestamped reference price and **Shared trader orders**. Enter a share quantity and limit price, then review and confirm the order.
+2. Open **Explore Markets** and select a stock to see its chart, timestamped reference price, and **Shared trader orders**. Choose **Buy** or **Sell** to enter a limit order. Use the action on a bid or offer to match that order at its displayed price.
 3. Check **Orders**, **Trade history**, and **Portfolio** to see what filled, what remains open, and how the fill changed your virtual balance.
 
-To check syncing, open the same stock from a second trader account in another browser profile or on another device. Open buy and sell orders show their limit price and remaining quantity on both screens. Ask your teammate to sell some shares into your open bid, then cancel any unfilled remainder from **Orders**. The [two-account walkthrough](https://sgshiv001.github.io/TRADE-VELOCITY/#shared-orders) has the steps.
+To check syncing, open the same stock from a second trader account in another browser profile or on another device. Both screens show the open quantities. Ask your teammate to sell some shares directly into your bid, then fill or cancel the remainder. A fully filled order leaves the shared book and appears under **Orders → Completed**. The [two-account walkthrough](https://sgshiv001.github.io/TRADE-VELOCITY/#shared-orders) has the steps.
 
 Open **Presentation demo** to place two buys and a sell on a fresh synthetic symbol. You can show the execution order and remaining bid, then reset the exercise. The [presentation script](docs/presentation-2.1.0.md) lists the clicks and expected results.
 

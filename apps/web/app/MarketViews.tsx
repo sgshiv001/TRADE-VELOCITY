@@ -19,7 +19,7 @@ function Instruments({companies, trade, watched, toggle}: {
   return <div className="tv2-table-scroll"><table className="tv2-table tv2-market-table">
     <thead><tr><th>Instrument</th><th>Sector</th><th>Daily close</th><th>Day change</th><th>Volume</th>{toggle && <th>Watchlist</th>}</tr></thead>
     <tbody>{companies.map(company => <tr key={company.symbol}>
-      <td><button className="tv2-symbol-link" onClick={() => trade(company.symbol)}>
+      <td><button className="tv2-symbol-link" aria-label={`Open ${company.symbol} details`} onClick={() => trade(company.symbol)}>
         <span className="tv2-symbol-glyph">{company.symbol.slice(0, 2)}</span><span><strong>{company.symbol}</strong><small>{company.name}</small></span>
       </button></td>
       <td>{company.sector}</td><td>{inr(company.price)}</td><td><PriceChange value={company.day_change} /></td>

@@ -355,6 +355,66 @@ def test_funded_trader_orders_are_visible_and_match_across_accounts(backend, mon
     assert not any(row["side"] == "BUY" for row in restarted.get(path, headers=buyer_headers).json()["trader_orders"])
 
 
+def test_shared_offer_executes_before_virtual_depth_and_closes_for_both_traders(backend, monkeypatch):
+    from datetime import datetime, timezone
+    from stock_engine.companies import COMPANIES
+    from stock_engine.market_data import MarketQuotes
+
+    symbol = "QA" + uuid4().hex[:12].upper()
+    monkeypatch.setitem(COMPANIES, symbol, COMPANIES["TCS"])
+    monkeypatch.setattr(MarketQuotes, "lookup", lambda *args, **kwargs: {
+        "price": 100, "as_of": datetime.now(timezone.utc).isoformat(), "source": "Test fixture",
+    })
+    app = backend()
+    seller = TestClient(app, base_url=ORIGIN)
+    buyer = TestClient(app, base_url=ORIGIN)
+    seller_headers = {"X-Session-ID": register(seller)["workspace_id"]}
+    buyer_headers = {"X-Session-ID": register(buyer)["workspace_id"]}
+    book = f"/api/paper?symbol={symbol}"
+    orders = "/api/paper/orders"
+
+    def place(client, headers, side, quantity, price, **options):
+        return client.post(orders, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+            "order_id": uuid4().hex, "symbol": symbol, "side": side, "quantity": quantity,
+            "price": price, "confirmed": True, **options,
+        })
+
+    assert seller.post(f"/api/paper/liquidity/{symbol}", headers=seller_headers).is_success
+    assert place(seller, seller_headers, "BUY", 10, "101").json()["filled"] == 10
+    offer = place(seller, seller_headers, "SELL", 10, "105").json()
+    assert offer["remaining"] == 10
+    public_offer, = buyer.get(book, headers=buyer_headers).json()["trader_orders"]
+    assert not public_offer["own"]
+    assert "order_id" not in public_offer and "owner" not in public_offer
+
+    partial = place(buyer, buyer_headers, "BUY", 4, "105").json()
+    assert partial["filled"] == 4
+    assert partial["trades"][0]["sell_order_id"] == offer["order_id"]
+    for client, headers in ((buyer, buyer_headers), (seller, seller_headers)):
+        row, = client.get(book, headers=headers).json()["trader_orders"]
+        assert row["remaining"] == 6
+    assert seller.get("/api/paper/order-history?status=pending", headers=seller_headers).json()["orders"][0]["status"] == "partially_filled"
+
+    take = {"take_sequence": public_offer["sequence"]}
+    assert place(buyer, buyer_headers, "BUY", 7, "105", **take).status_code == 409
+    assert place(seller, seller_headers, "BUY", 6, "105", **take).status_code == 400
+    completed = place(buyer, buyer_headers, "BUY", 6, "105", **take).json()
+    assert completed["filled"] == 6 and completed["remaining"] == 0
+    assert completed["trades"][0]["sell_order_id"] == offer["order_id"]
+    assert place(buyer, buyer_headers, "BUY", 1, "105", **take).status_code == 409
+
+    restarted_buyer = TestClient(backend(), base_url=ORIGIN, cookies={COOKIE: buyer.cookies.get(COOKIE)})
+    for client, headers in ((restarted_buyer, buyer_headers), (seller, seller_headers)):
+        assert client.get(book, headers=headers).json()["trader_orders"] == []
+        assert client.get("/api/paper/order-history?status=pending", headers=headers).json()["orders"] == []
+        executions = client.get(book, headers=headers).json()["trades"]
+        assert [row["quantity"] for row in executions if row["sell_order_id"] == offer["order_id"]] == [4, 6]
+    ledger = seller.get("/api/paper/order-history?status=completed", headers=seller_headers).json()["orders"]
+    assert ledger[0]["order_id"] == offer["order_id"] and ledger[0]["filled_quantity"] == 10
+    assert restarted_buyer.get("/api/account/portfolio", headers=buyer_headers).json()["holdings"][0]["quantity"] == 10
+    assert seller.get("/api/account/portfolio", headers=seller_headers).json()["holdings"] == []
+
+
 def test_funded_wallet_commits_reserves_fills_and_credits_once(backend, monkeypatch):
     from datetime import datetime, timezone
     from stock_engine.market_data import MarketQuotes

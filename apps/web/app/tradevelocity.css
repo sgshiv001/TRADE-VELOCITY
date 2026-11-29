@@ -298,6 +298,9 @@
 .tv2-terminal-ticket { min-width: 0; scroll-margin-top: 82px; }
 .tv2-terminal-timeline, .tv2-terminal-ticket { display: grid; gap: 12px; min-width: 0; }
 .tv2-shared-orders .tv2-panel-head { flex-wrap: wrap; }
+.tv2-market-list:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.tv2-order-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.tv2-terminal-ticket { scroll-margin-top: 80px; }
 .tv2-shared-orders > p { margin-bottom: 12px; }
 .tv2-shared-order-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .tv2-shared-order-sides h3 { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; font-size: 14px; }
@@ -308,6 +311,8 @@
 .tv2-trader-orders th:first-child { width: 58%; }
 .tv2-trader-orders :is(th, td):last-child { text-align: right; }
 .tv2-trader-orders small { display: block; }
+.tv2-trader-orders td:last-child > span { display: block; }
+.tv2-trader-orders .text-button { min-height: 32px; }
 .tv2-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 14px; align-items: start; }
 .tv2-demo-steps { color: var(--tv-muted); line-height: 1.7; padding-inline-start: 22px; }
 .tv2-demo-steps li[data-completed="true"] { color: var(--tv-green); }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Moon, Sun, Play, RefreshCw, ShieldCheck, Download } from "lucide-react";
 import { api, ApiError, download, inr, number } from "./api";
-import type { Measurement, Lab, Order, Quote } from "./types";
+import type { Measurement, Lab, Order, Quote, SharedOrder } from "./types";
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Could not complete the request.";
 type OrderResult = { order_id: string; filled: number; remaining: number; resting: boolean };
@@ -26,9 +26,11 @@ export function MarketPrice({ quote, compact = false }: { quote: Quote | null; c
   </div>;
 }
 
-export function OrderTicket({ symbol, lab, changed, quote, shared, funded = false, local = false, availableShares }: {
+export type OrderSelection = {side: "BUY" | "SELL"; order?: SharedOrder};
+
+export function OrderTicket({ symbol, lab, changed, quote, shared, funded = false, local = false, availableShares, selection }: {
   symbol: string; lab: Lab; changed: () => Promise<void>; quote: Quote | null; shared: boolean; funded?: boolean; local?: boolean;
-  availableShares?: number;
+  availableShares?: number; selection?: OrderSelection;
 }) {
   const [side, setSide] = useState("BUY"), [quantity, setQuantity] = useState(""), [price, setPrice] = useState("");
   const [kind, setKind] = useState("limit"), [busy, setBusy] = useState(false), [notice, setNotice] = useState("");
@@ -39,15 +41,46 @@ export function OrderTicket({ symbol, lab, changed, quote, shared, funded = fals
   const [editing, setEditing] = useState<Order | null>(null);
   const [editQuantity, setEditQuantity] = useState(""), [editPrice, setEditPrice] = useState("");
   const pending = useRef<{intent: string; body: string; key: string} | null>(null);
+  const appliedSelection = useRef<OrderSelection | undefined>(undefined);
+  const [target, setTarget] = useState<SharedOrder>();
   const orderPath = funded ? "/paper/orders" : shared ? "/exchange/orders" : "/lab/orders";
   const describe = (result: OrderResult) => `${result.filled} shares filled · ${result.remaining} ${result.resting ? "shares open in the book" : "shares unfilled"}`;
   const orders = lab.orders.filter(order => order.symbol === symbol);
   const best = (side === "BUY" ? lab.book.asks : lab.book.bids)[0];
+  const liveTarget = target && lab.trader_orders?.find(order => order.sequence === target.sequence);
+  const offline = !local && !navigator.onLine;
+
+  useEffect(() => {
+    if (!selection || selection === appliedSelection.current || busy) return;
+    appliedSelection.current = selection;
+    if (pending.current) return;
+    setSide(selection.side);
+    setTarget(selection.order);
+    setQuantity(selection.order ? String(selection.order.remaining) : "");
+    setPrice(selection.order?.price ?? "");
+    setReview(null);
+    setEditing(null);
+    setError("");
+    setNotice("");
+  }, [selection, busy]);
+
+  function clearTarget() {
+    setTarget(undefined);
+    setReview(null);
+    setQuantity("");
+    setPrice("");
+    setError("");
+  }
+
   function reviewOrder(event: FormEvent) {
     event.preventDefault();
     setError("");
     setNotice("");
     if (!funded) { void submit(); return; }
+    if (target && (!liveTarget || Number(quantity) > liveTarget.remaining)) {
+      setError("This order changed. Review its current open shares or select another order.");
+      return;
+    }
     if (side === "SELL" && availableShares !== undefined && Number(quantity) > availableShares) {
       setError(`You have ${number(availableShares)} shares available to sell. Open buys become holdings as they fill.`);
       return;
@@ -59,11 +92,12 @@ export function OrderTicket({ symbol, lab, changed, quote, shared, funded = fals
     setBusy(true); setError(""); setNotice("");
     try {
       const intent = JSON.stringify({symbol, side, quantity: Number(quantity), price: kind === "market" ? null : price,
-        ...(funded ? {confirmed: true, trade_type: tradeType, cancel_buy_ids: review?.map(order => order.order_id)} : {})});
+        ...(funded ? {confirmed: true, trade_type: tradeType, cancel_buy_ids: review?.map(order => order.order_id),
+          take_sequence: target?.sequence} : {})});
       if (pending.current && pending.current.intent !== intent) throw new Error("The previous order is not confirmed. Restore its inputs and retry it before submitting a different order.");
       pending.current ??= {intent, body: JSON.stringify({order_id: `TV-${crypto.randomUUID()}`, ...JSON.parse(intent)}), key: crypto.randomUUID()};
       const result = await api<OrderResult>(orderPath, { method: "POST", body: pending.current.body, requestKey: pending.current.key });
-      pending.current = null; setQuantity(""); setReview(null); setNotice(describe(result)); await changed();
+      pending.current = null; setTarget(undefined); setQuantity(""); setReview(null); setNotice(describe(result)); await changed();
     }
     catch (cause) {
       if (cause instanceof ApiError && [400, 409, 422].includes(cause.status)) {
@@ -88,26 +122,33 @@ export function OrderTicket({ symbol, lab, changed, quote, shared, funded = fals
     catch (cause) { setError(message(cause)); } finally { setBusy(false); }
   }
   return <section className="panel"><div className="panel-heading"><h2>Place an order · {symbol}</h2><MarketPrice quote={quote} compact /></div>
-    <form onSubmit={reviewOrder}><fieldset className="ticket-grid" disabled={busy || reviewing}>
-      <label>Side<select value={side} onChange={event => setSide(event.target.value)}><option>BUY</option><option>SELL</option></select></label>
+    {target && <div className="detail-list" aria-label="Selected trader order">
+      <p>{liveTarget ? `Order #${target.sequence} · ${number(liveTarget.remaining)} open at ${inr(target.price)}`
+        : `Order #${target.sequence} has filled, changed, or been cancelled.`}</p>
+      <button className="text-button" disabled={busy || Boolean(pending.current)} onClick={clearTarget}>Clear selected order</button>
+    </div>}
+    <form onSubmit={reviewOrder}><fieldset className="ticket-grid" disabled={busy || reviewing || offline || Boolean(target && !liveTarget)}>
+      <label>Side<select value={side} disabled={Boolean(target)} onChange={event => setSide(event.target.value)}><option>BUY</option><option>SELL</option></select></label>
       <label>Type{funded ? <select value={tradeType} onChange={event => setTradeType(event.target.value as keyof typeof tradeTypeLabels)}>
         <option value="intraday">Intraday</option><option value="long_term">Long term</option>
       </select> : <select value={kind} onChange={event => setKind(event.target.value)}>
         <option value="limit">Limit</option><option value="market">Market</option>
       </select>}</label>
-      <label>Shares<input type="number" inputMode="numeric" required min="1" max="1000000" step="1" placeholder="Enter quantity" value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
-      <label>Limit price<input aria-label="Limit price" type="number" required={kind === "limit"} disabled={kind === "market"} min="0.01" step="0.01" placeholder="Enter a price" value={price} onChange={event => setPrice(event.target.value)} /></label>
+      <label>Shares<input type="number" inputMode="numeric" required min="1" max={liveTarget?.remaining ?? 1000000} step="1" placeholder="Enter quantity" value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
+      <label>Limit price<input aria-label="Limit price" type="number" required={kind === "limit"} disabled={kind === "market"} readOnly={Boolean(target)} min="0.01" step="0.01" placeholder="Enter a price" value={price} onChange={event => setPrice(event.target.value)} /></label>
       <button className="primary-button" type="submit">{busy ? "Processing…" : `${funded ? "Review" : "Submit"} ${side.toLowerCase()}`}</button>
     </fieldset>
       {funded && side === "SELL" && availableShares !== undefined && <p className="fine-print">{number(availableShares)} shares available to sell.</p>}
       {funded && tradeType === "intraday" && <p className="fine-print">Close an Intraday paper position yourself before market close.</p>}
       <div className="title-actions">
-        {kind === "limit" && quote?.price != null && <button className="text-button quote-fill" type="button" disabled={busy || reviewing} onClick={() => setPrice(Number(quote.price).toFixed(2))}>Use market price as limit</button>}
-        {funded && best && <button className="text-button quote-fill" type="button" disabled={busy || reviewing} onClick={() => setPrice(Number(best.price).toFixed(2))}>Use best {side === "BUY" ? "ask" : "bid"} · {inr(best.price)}</button>}
+        {!target && kind === "limit" && quote?.price != null && <button className="text-button quote-fill" type="button" disabled={busy || reviewing} onClick={() => setPrice(Number(quote.price).toFixed(2))}>Use market price as limit</button>}
+        {!target && funded && best && <button className="text-button quote-fill" type="button" disabled={busy || reviewing} onClick={() => setPrice(Number(best.price).toFixed(2))}>Use best {side === "BUY" ? "ask" : "bid"} · {inr(best.price)}</button>}
       </div>
     </form>
     {review && <div className="confirmation" aria-label="Review paper order">
       <p><strong>{tradeTypeLabels[tradeType]}</strong> · {side} {quantity} {symbol} at a limit of {inr(price)}. Limit value {inr(Number(quantity) * Number(price))}.</p>
+      {target && <p>Match trader order #{target.sequence}. Any shares you leave will stay open on that trader’s order.</p>}
+      {!target && <p>Eligible trader orders fill first. Simulated depth can fill any remaining shares within your limit.</p>}
       <MarketPrice quote={quote} compact />
       {review.length > 0 && <p>This sell crosses {review.length} of your open buy orders. Confirm to cancel their {number(review.reduce((sum, order) => sum + order.remaining, 0))} remaining shares and submit the sell together.</p>}
       <button className="primary-button" disabled={busy} onClick={() => void submit()}>{pending.current ? "Retry confirmed order" : review.length ? "Cancel matching buys and sell" : "Confirm order"}</button>

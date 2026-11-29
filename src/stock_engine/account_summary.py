@@ -55,7 +55,7 @@ def order_journal(exchange: ExchangeSession, owner: str | None) -> list[dict]:
         if not visible(order_id):
             continue
         kind = event["type"]
-        if kind == "place":
+        if kind in ("place", "place_priority"):
             orders[order_id] = {
                 "order_id": order_id, "symbol": event["symbol"], "side": event["side"],
                 "order_type": "limit" if event["price"] is not None else "market",
@@ -63,7 +63,7 @@ def order_journal(exchange: ExchangeSession, owner: str | None) -> list[dict]:
                 "requested_quantity": event["quantity"], "requested_price": event["price"],
                 "timestamp": event["timestamp"], "status": "open",
             }
-        elif kind == "modify":
+        elif kind in ("modify", "modify_priority"):
             orders[order_id].update(requested_quantity=event["quantity"], requested_price=event["price"])
         elif kind == "cancel":
             orders[order_id]["status"] = "cancelled"

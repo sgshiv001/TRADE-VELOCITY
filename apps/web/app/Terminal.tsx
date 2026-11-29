@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useResource } from "../../../frontend/src/AdvancedPanels";
 import { api, inr, number, tradeTime } from "../../../frontend/src/api";
-import { MarketPrice, OrderTicket } from "../../../frontend/src/Trading";
+import { MarketPrice, OrderTicket, type OrderSelection } from "../../../frontend/src/Trading";
 import type { Company, Depth, History, Lab, Quote, SharedOrder } from "../../../frontend/src/types";
 import type { Theme } from "./Appearance";
 import { ChartStyle, ExchangeChartLink, MarketChart, type ChartMode } from "./MarketChart";
@@ -29,7 +29,9 @@ function Levels({side, levels}: {side: "Bid" | "Ask"; levels: Depth[]}) {
   </div>;
 }
 
-function TraderOrderSide({side, orders}: {side: SharedOrder["side"]; orders: SharedOrder[]}) {
+function TraderOrderSide({side, orders, take, online}: {
+  side: SharedOrder["side"]; orders: SharedOrder[]; take(order: SharedOrder): void; online: boolean;
+}) {
   const [count, setCount] = useState(6);
   const buy = side === "BUY";
   const label = buy ? "Buy orders" : "Sell orders";
@@ -41,8 +43,10 @@ function TraderOrderSide({side, orders}: {side: SharedOrder["side"]; orders: Sha
     {rows.length ? <table aria-label={label} className="tv2-trader-orders">
       <thead><tr><th>Limit price</th><th>Open shares</th></tr></thead>
       <tbody>{rows.slice(0, count).map(row => <tr key={row.sequence}>
-        <td><strong>{inr(row.price)}</strong>{row.own && <small>Your order</small>}</td>
-        <td>{number(row.remaining)}</td>
+        <td><strong>{inr(row.price)}</strong><small>#{row.sequence}{row.own ? " · Your order" : ""}</small></td>
+        <td><span>{number(row.remaining)}</span>{!row.own && <button type="button" className="text-button"
+          aria-label={`${buy ? "Sell to" : "Buy from"} order #${row.sequence}`} disabled={!online}
+          onClick={() => take(row)}>{buy ? "Sell" : "Buy"}</button>}</td>
       </tr>)}</tbody>
     </table> : <p>No open trader {buy ? "bids" : "offers"}.</p>}
     {rows.length > count && <button className="text-button" onClick={() => setCount(value => value + 12)}>Show more {label.toLowerCase()}</button>}
@@ -63,6 +67,8 @@ export default function Terminal({symbol, company, funded, theme, revision, onli
   const [refreshingDepth, setRefreshingDepth] = useState(false);
   const [quoteCycle, setQuoteCycle] = useState(0);
   const [depthError, setDepthError] = useState("");
+  const [selection, setSelection] = useState<OrderSelection>();
+  const ticket = useRef<HTMLDivElement>(null);
   const current = encodeURIComponent(symbol);
   const book = useResource<Lab>(`/${funded ? "paper" : "lab"}?symbol=${current}`, revision);
   const reference = useResource<Quote>(`/quote/${current}`, quoteCycle);
@@ -73,6 +79,17 @@ export default function Terminal({symbol, company, funded, theme, revision, onli
     Date.parse(receivedQuote.as_of ?? "") < quoteSession.points.at(-1)!.time * 1000 ? quoteSession.latest
       : receivedQuote ?? (reference.error ? {symbol, price: null, kind: "unavailable" as const, source: null, as_of: null} : null);
   const executions = book.data?.trades.filter(trade => trade.symbol === symbol).slice(-8).reverse() ?? [];
+  const synced = online && !book.error && book.data != null;
+
+  function openTicket(side: OrderSelection["side"], order?: SharedOrder) {
+    setSelection({side, order});
+    ticket.current?.focus({preventScroll: true});
+    ticket.current?.scrollIntoView({block: "start"});
+  }
+
+  function take(order: SharedOrder) {
+    openTicket(order.side === "BUY" ? "SELL" : "BUY", order);
+  }
 
   useEffect(() => {
     if (!online) return;
@@ -113,12 +130,17 @@ export default function Terminal({symbol, company, funded, theme, revision, onli
     </div>
     {!online && <p className="tv2-info" role="status">You’re offline. Reconnect to submit an order.</p>}
     {funded && <section className="tv2-surface tv2-shared-orders" aria-label="Shared trader orders">
-      <div className="tv2-panel-head"><h2>Shared trader orders · {symbol}</h2><a className="text-button" href="#paper-order-ticket">Place an order</a></div>
-      <p>Open paper orders from all trader accounts. To trade against the book, enter the displayed price on the opposite side.</p>
-      {book.error && <DataState error="Could not refresh shared orders." retry={book.reload} loading="" />}
+      <div className="tv2-panel-head"><h2>Shared trader orders · {symbol}</h2>
+        <div className="tv2-order-actions">
+          <button className="tv2-button" aria-label={`Buy ${symbol}`} disabled={!synced} onClick={() => openTicket("BUY")}>Buy</button>
+          <button className="tv2-button tv2-outline" aria-label={`Sell ${symbol}`} disabled={!synced} onClick={() => openTicket("SELL")}>Sell</button>
+        </div>
+      </div>
+      <p>Open paper bids and offers from all traders. Choose Buy or Sell on a row to trade at its displayed price.</p>
+      {book.error && <DataState error="Shared orders may be out of date. Refresh to trade from the book." retry={book.reload} loading="" />}
       {book.data?.trader_orders ? <div className="tv2-shared-order-sides">
-        <TraderOrderSide side="BUY" orders={book.data.trader_orders} />
-        <TraderOrderSide side="SELL" orders={book.data.trader_orders} />
+        <TraderOrderSide side="BUY" orders={book.data.trader_orders} take={take} online={synced} />
+        <TraderOrderSide side="SELL" orders={book.data.trader_orders} take={take} online={synced} />
       </div> : !book.error && <DataState error="" retry={book.reload} loading="Loading shared orders…" />}
     </section>}
     <div className="tv2-terminal">
@@ -159,10 +181,11 @@ export default function Terminal({symbol, company, funded, theme, revision, onli
             <td>{tradeTime(trade.timestamp)}</td><td>{inr(trade.price)}</td><td>{number(trade.quantity)}</td>
           </tr>)}</tbody></table></div> : <p>{book.data ? `No executions for ${symbol} yet.` : "Waiting for order book data."}</p>}
       </section></div>
-      <div className="tv2-terminal-ticket" id="paper-order-ticket">
+      <div className="tv2-terminal-ticket" id="paper-order-ticket" ref={ticket} tabIndex={-1}>
         {funded && <div className="tv2-ticket-balance"><span>Available <strong>{cash == null ? "—" : inr(cash)}</strong></span><span>Shares held <strong>{holdings == null ? "—" : number(holdings)}</strong></span></div>}
         {!book.data ? <DataState error={book.error} retry={book.reload} loading="Loading simulated order book…" />
-          : <><OrderTicket key={symbol} symbol={symbol} lab={book.data} changed={refresh} quote={quote} shared={funded} funded={funded} local={local} availableShares={availableShares} />
+          : <><OrderTicket key={symbol} symbol={symbol} lab={book.data} changed={refresh} quote={quote} shared={funded} funded={funded}
+            local={local} availableShares={availableShares} selection={selection} />
           <section className="tv2-surface tv2-depth"><div className="tv2-panel-head"><h2>Price depth</h2><span className="tv2-badge">Simulated</span></div>
             <Levels side="Ask" levels={book.data.book.asks} /><Levels side="Bid" levels={book.data.book.bids} />
           </section></>}
@@ -172,7 +195,7 @@ export default function Terminal({symbol, company, funded, theme, revision, onli
       <label><input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} /> Follow provider quotes</label>
       <button className="tv2-button tv2-outline" disabled={!online || !quote?.simulation_supported || quote.price == null || refreshingDepth}
         onClick={() => void reloadDepth()}>{refreshingDepth ? "Refreshing…" : "Refresh simulated depth"}</button>
-      <span>Virtual bids and offers follow supported quotes. Your confirmed limits keep their prices.</span>
+      <span>Simulated depth follows supported quotes outside the open trader book. Your confirmed limits keep their prices.</span>
       {depthError && <span role="alert">{depthError}</span>}
     </div>}
   </>;

@@ -30,7 +30,7 @@ from starlette.concurrency import run_in_threadpool
 from .companies import COMPANIES
 from .desktop_signin import DesktopSignIn
 from .account_summary import account_portfolio, order_journal
-from .funded import VIRTUAL_MAKER, refresh_virtual_depth, validate_limit
+from .funded import SharedOrderChanged, VIRTUAL_MAKER, matching_trader_orders, refresh_virtual_depth, validate_limit
 from .web_assets import app_pages, inline_script_hashes
 from .analysis import analyze_history
 from .analyst import stock_analysis
@@ -58,6 +58,7 @@ class LabOrder(OrderRequest):
     price: str | None = None
     confirmed: bool = False
     trade_type: Literal["intraday", "long_term"] | None = None
+    take_sequence: int | None = Field(default=None, gt=0, strict=True)
     cancel_buy_ids: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(default_factory=list, max_length=200)
 
 
@@ -453,6 +454,8 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
     @app.get("/api/ready")
     def ready():
         (accounts or store).check()
+        if accounts:
+            funded_context()
         return {"status": "ready", "storage": app.state.store.kind}
 
     @app.get("/api/auth/status")
@@ -960,23 +963,36 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
         # Assign opaque IDs for the shared book; caller supplied IDs are for private sessions.
         order_id = f"TV-{uuid4()}" if owner else order.order_id
         session = context[1]
+        funded = is_funded(context)
+        if order.take_sequence is not None and not funded:
+            raise HTTPException(400, "Shared trader orders require the hosted paper book")
+
         def place():
-            if is_funded(context):
+            priority = ()
+            if funded:
                 if not order.confirmed or not order.price or not key:
                     raise HTTPException(400, "Confirm a limit order before submitting it")
                 validate_limit(session.lab, owner, order.symbol, order.side, order.quantity,
                                order.price, funded_credits(session, owner), cancel_buy_ids=order.cancel_buy_ids)
+                try:
+                    priority = matching_trader_orders(session.lab, owner, order.symbol, order.side, order.quantity,
+                                                     order.price, order.take_sequence)
+                except SharedOrderChanged as exc:
+                    raise HTTPException(409, str(exc)) from exc
                 for crossing_id in order.cancel_buy_ids:
                     session.lab.cancel_order(crossing_id)
             return session.lab.place_order(order_id, order.symbol, order.side, order.quantity, order.price,
-                                           owner=owner, trade_type=order.trade_type if is_funded(context) else None)
+                                           owner=owner, trade_type=order.trade_type if funded else None,
+                                           priority_order_ids=priority)
         payload = order.model_dump()
-        if not is_funded(context):
+        if not funded:
             payload.pop("confirmed")
-        if not is_funded(context) or payload["trade_type"] is None:
+        if not funded or payload["trade_type"] is None:
             payload.pop("trade_type")
-        if not is_funded(context) or not payload["cancel_buy_ids"]:
+        if not funded or not payload["cancel_buy_ids"]:
             payload.pop("cancel_buy_ids")
+        if order.take_sequence is None:
+            payload.pop("take_sequence")
         return commit(context, place, fingerprint("place", payload), private_key(owner, key))
 
     @app.delete("/api/paper/orders/{order_id}")
@@ -999,6 +1015,7 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
     def modify_lab_order(order_id: str, amendment: Modification, context: OrderBookDependency, request: Request, key: RequestKey = None):
         owner = order_owner(request, context)
         def modify():
+            priority = ()
             if owner and context[1].lab.owners.get(order_id) != owner:
                 raise HTTPException(404, "order is no longer active")
             if is_funded(context):
@@ -1009,8 +1026,11 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
                     raise HTTPException(400, "Confirm the amended order before submitting it")
                 validate_limit(context[1].lab, owner, previous["symbol"], previous["side"], amendment.quantity,
                                amendment.price, funded_credits(context[1], owner), replacing=previous)
+                priority = matching_trader_orders(context[1].lab, owner, previous["symbol"], previous["side"],
+                                                 amendment.quantity, amendment.price)
             try:
-                return context[1].lab.modify_order(order_id, amendment.quantity, amendment.price)
+                return context[1].lab.modify_order(order_id, amendment.quantity, amendment.price,
+                                                   priority_order_ids=priority)
             except KeyError as exc:
                 raise HTTPException(404, "order is no longer active") from exc
         payload = amendment.model_dump(exclude={"confirmed"} if not is_funded(context) else None)

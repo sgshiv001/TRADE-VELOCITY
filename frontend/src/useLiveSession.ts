@@ -56,6 +56,17 @@ export function useLiveSession(changed: () => Promise<void>) {
     void connect();
     return () => { stopped = true; window.clearTimeout(timer); socket?.close(); window.removeEventListener("online", network); window.removeEventListener("offline", network); };
   }, []);
-  useEffect(() => { if (!online) return; const timer = window.setInterval(() => void callback.current(), connected ? 30000 : 15000); return () => window.clearInterval(timer); }, [connected, online]);
+  useEffect(() => {
+    if (!online) return;
+    const refreshVisible = () => { if (!document.hidden) void callback.current(); };
+    const timer = window.setInterval(refreshVisible, connected ? 20000 : 8000);
+    document.addEventListener("visibilitychange", refreshVisible);
+    window.addEventListener("focus", refreshVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
+      window.removeEventListener("focus", refreshVisible);
+    };
+  }, [connected, online]);
   return { connected, online };
 }

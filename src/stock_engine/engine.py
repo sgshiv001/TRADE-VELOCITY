@@ -149,7 +149,7 @@ class MatchingEngine:
         side: Side | str,
         quantity: int,
         price: Decimal | str | int | None = None,
-        *, timestamp: datetime | None | object = CURRENT_TIME,
+        *, timestamp: datetime | None | object = CURRENT_TIME, priority_order_ids: tuple[str, ...] = (),
     ) -> OrderResult:
         """A missing price makes a market order; its unfilled remainder expires."""
         with self._lock:
@@ -158,23 +158,47 @@ class MatchingEngine:
             if order_id in self._used_ids:
                 raise ValueError(f"order ID already used: {order_id}")
             symbol, side, price = self._validate(symbol, side, quantity, price)
+            priority = self._priority_orders(symbol, side, price, priority_order_ids)
             self._used_ids.add(order_id)
-            return self._place_validated(order_id, symbol, side, quantity, price, timestamp)
+            return self._place_validated(order_id, symbol, side, quantity, price, timestamp, priority)
 
-    def _place_validated(self, order_id: str, symbol: str, side: Side, quantity: int, price: Decimal | None, timestamp=CURRENT_TIME) -> OrderResult:
+    @staticmethod
+    def _crosses(side: Side, limit: Decimal | None, resting: Decimal) -> bool:
+        return limit is None or (resting <= limit if side == Side.BUY else resting >= limit)
+
+    def _priority_orders(self, symbol: str, side: Side, limit: Decimal | None, ids: tuple[str, ...]) -> list[Order]:
+        orders = []
+        if len(ids) != len(set(ids)):
+            raise ValueError("A priority order can only appear once")
+        for order_id in ids:
+            entry = self._active.get(order_id)
+            if entry is None:
+                raise ValueError("A priority order is no longer open")
+            order = entry[0]
+            if order.symbol != symbol or order.side == side or order.price is None or not self._crosses(side, limit, order.price):
+                raise ValueError("A priority order is outside the incoming order's market or limit")
+            orders.append(order)
+        return orders
+
+    def _place_validated(self, order_id: str, symbol: str, side: Side, quantity: int, price: Decimal | None,
+                         timestamp, priority: list[Order]) -> OrderResult:
         self._sequence += 1
         incoming = Order(order_id, symbol, side, quantity, quantity, price, self._sequence)
         buy_book, sell_book = self._books[symbol]
         opposite = sell_book if side == Side.BUY else buy_book
         trades: list[Trade] = []
 
+        prioritized = iter(priority)
         while incoming.remaining:
-            level = opposite.best()
-            if level is None or (price is not None and (
-                level.price > price if side == Side.BUY else level.price < price
-            )):
-                break
-            maker = level.orders.head.value  # type: ignore[union-attr]
+            maker = next(prioritized, None)
+            if maker is None:
+                level = opposite.best()
+                if level is None or not self._crosses(side, price, level.price):
+                    break
+                maker = level.orders.head.value  # type: ignore[union-attr]
+            else:
+                level = opposite.active_levels.get(maker.price)
+                assert level is not None
             executed = min(incoming.remaining, maker.remaining)
             incoming.remaining -= executed
             maker.remaining -= executed
@@ -214,7 +238,8 @@ class MatchingEngine:
             (books[0] if order.side == Side.BUY else books[1]).remove(order, node)
             return True
 
-    def modify_order(self, order_id: str, quantity: int, price: Decimal | str | int, *, timestamp=CURRENT_TIME) -> OrderResult:
+    def modify_order(self, order_id: str, quantity: int, price: Decimal | str | int, *,
+                     timestamp=CURRENT_TIME, priority_order_ids: tuple[str, ...] = ()) -> OrderResult:
         """Replace a resting limit order; quantity is its new open quantity and priority resets."""
         with self._lock:
             entry = self._active.get(order_id)
@@ -224,8 +249,9 @@ class MatchingEngine:
             symbol, side, new_price = self._validate(old.symbol, old.side, quantity, price)
             if new_price is None:
                 raise ValueError("a modified order must have a limit price")
+            priority = self._priority_orders(symbol, side, new_price, priority_order_ids)
             self.cancel_order(order_id)
-            return self._place_validated(order_id, symbol, side, quantity, new_price, timestamp)
+            return self._place_validated(order_id, symbol, side, quantity, new_price, timestamp, priority)
 
     def get_order(self, order_id: str) -> dict | None:
         with self._lock:

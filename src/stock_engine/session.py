@@ -43,12 +43,15 @@ class ExchangeSession:
             "depth_imbalance": (bids - asks) / max(1, bids + asks),
         })
 
-    def place_order(self, order_id: str, symbol: str, side: Side | str, quantity: int, price: str | int | None = None, *, timestamp=CURRENT_TIME, owner: str | None = None, trade_type: str | None = None) -> OrderResult:
+    def place_order(self, order_id: str, symbol: str, side: Side | str, quantity: int, price: str | int | None = None, *,
+                    timestamp=CURRENT_TIME, owner: str | None = None, trade_type: str | None = None,
+                    priority_order_ids: tuple[str, ...] = ()) -> OrderResult:
         if trade_type not in (None, "intraday", "long_term"):
             raise ValueError("Choose Intraday or Long term")
         timestamp = datetime.now(timezone.utc) if timestamp is CURRENT_TIME else timestamp
         book = self.engine.order_book(symbol, 30)
-        result = self.engine.place_order(order_id, symbol, side, quantity, price, timestamp=timestamp)
+        result = self.engine.place_order(order_id, symbol, side, quantity, price, timestamp=timestamp,
+                                         priority_order_ids=priority_order_ids)
         self.events.append({
             "type": "place", "order_id": order_id, "symbol": symbol.upper(),
             "side": Side(side.upper() if isinstance(side, str) else side).value,
@@ -60,6 +63,9 @@ class ExchangeSession:
             self.owners[order_id] = owner
         if trade_type is not None:
             self.events[-1]["trade_type"] = trade_type
+        if priority_order_ids:
+            self.events[-1]["type"] = "place_priority"
+            self.events[-1]["priority_order_ids"] = list(priority_order_ids)
         self._observe(result, symbol, quantity, book)
         return result
 
@@ -69,12 +75,17 @@ class ExchangeSession:
             self.events.append({"type": "cancel", "order_id": order_id})
         return canceled
 
-    def modify_order(self, order_id: str, quantity: int, price: str | int, *, timestamp=CURRENT_TIME) -> OrderResult:
+    def modify_order(self, order_id: str, quantity: int, price: str | int, *, timestamp=CURRENT_TIME,
+                     priority_order_ids: tuple[str, ...] = ()) -> OrderResult:
         timestamp = datetime.now(timezone.utc) if timestamp is CURRENT_TIME else timestamp
         order = next((order for order in self.engine.active_orders() if order["order_id"] == order_id), None)
         book = self.engine.order_book(order["symbol"], 30) if order else None
-        result = self.engine.modify_order(order_id, quantity, price, timestamp=timestamp)
+        result = self.engine.modify_order(order_id, quantity, price, timestamp=timestamp,
+                                          priority_order_ids=priority_order_ids)
         self.events.append({"type": "modify", "order_id": order_id, "quantity": quantity, "price": str(price), "timestamp": timestamp.isoformat() if timestamp else None})
+        if priority_order_ids:
+            self.events[-1]["type"] = "modify_priority"
+            self.events[-1]["priority_order_ids"] = list(priority_order_ids)
         if book:
             self._observe(result, book["symbol"], quantity, book)
         return result
@@ -96,7 +107,7 @@ class ExchangeSession:
             kind = event.get("type")
             try:
                 timestamp = None
-                if kind in ("place", "modify"):
+                if kind in ("place", "modify", "place_priority", "modify_priority"):
                     if data["version"] == cls.VERSION and "timestamp" not in event:
                         raise ValueError("timestamp is required in version 2")
                     if event.get("timestamp") is not None:
@@ -104,14 +115,17 @@ class ExchangeSession:
                         if timestamp.tzinfo is None:
                             raise ValueError("timestamp must include a timezone")
                         timestamp = timestamp.astimezone(timezone.utc)
-                if kind == "place":
+                priority = tuple(event["priority_order_ids"]) if kind in ("place_priority", "modify_priority") else ()
+                if kind in ("place", "place_priority"):
                     session.place_order(event["order_id"], event["symbol"], event["side"], event["quantity"], event.get("price"),
-                                        timestamp=timestamp, owner=event.get("owner"), trade_type=event.get("trade_type"))
+                                        timestamp=timestamp, owner=event.get("owner"), trade_type=event.get("trade_type"),
+                                        priority_order_ids=priority)
                 elif kind == "cancel":
                     if not session.cancel_order(event["order_id"]):
                         raise ValueError("order is not active")
-                elif kind == "modify":
-                    session.modify_order(event["order_id"], event["quantity"], event["price"], timestamp=timestamp)
+                elif kind in ("modify", "modify_priority"):
+                    session.modify_order(event["order_id"], event["quantity"], event["price"], timestamp=timestamp,
+                                         priority_order_ids=priority)
                 else:
                     raise ValueError(f"unknown event type: {kind}")
             except (AttributeError, KeyError, TypeError, ValueError) as exc:
