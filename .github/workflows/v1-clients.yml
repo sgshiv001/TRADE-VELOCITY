@@ -23,6 +23,7 @@ jobs:
       - run: pnpm test:shared
       - run: pnpm build:web
       - run: pnpm build:desktop
+      - run: pnpm --filter @tradevelocity/desktop test:connection
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"

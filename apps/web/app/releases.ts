@@ -1,5 +1,5 @@
 const github = "https://github.com/sgshiv001/TRADE-VELOCITY";
-export const releaseVersion = "2.1.2";
+export const releaseVersion = "2.1.3";
 const tag = `v${releaseVersion}`;
 export const releaseNotes = `${github}/releases/tag/${tag}`;
 export const windowsDownload = `${github}/releases/download/${tag}/TradeVelocity-${releaseVersion}-Windows-x64.exe`;

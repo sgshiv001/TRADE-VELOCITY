@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { browserSignIn } from "./browser-signin.js";
 import { desktopIcon, desktopStatusStyles, desktopWordmark } from "./branding.js";
+import { waitForLiveBackend } from "./live-connection.js";
 import { createOfflineEngine } from "./offline-engine.js";
 
 const metadata = JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf-8"));
@@ -61,38 +62,14 @@ function openDownload(address: string) {
   } catch { /* Deny unsupported URLs. */ }
 }
 
-function startupStatus(window: BrowserWindow, heading: string, detail: string, loading = false) {
+function startupStatus(heading: string, detail: string, loading: boolean, actions = "") {
   const content = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>TradeVelocity</title>
     <style>${desktopStatusStyles}</style><body><main role="${loading ? "status" : "alert"}">${desktopWordmark}
-    <h1>${heading}</h1><p>${detail}</p>${loading ? '<span class="progress" aria-hidden="true"></span>' : ''}</main></body></html>`;
-  return window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(content)}`);
+    <h1>${heading}</h1><p>${detail}</p>${loading ? '<span class="progress" aria-hidden="true"></span>' : ""}${actions}</main></body></html>`;
+  return `data:text/html;charset=utf-8,${encodeURIComponent(content)}`;
 }
 
-async function loadOffline(window: BrowserWindow) {
-  if (!offline || window.isDestroyed()) return;
-  await startupStatus(window, "Opening Offline demo", "Starting the local matching engine and loading the bundled workspace.", true);
-  try {
-    const address = await offline.open();
-    if (!window.isDestroyed()) await window.loadURL(address);
-  } catch {
-    if (!window.isDestroyed()) await startupStatus(window, "Offline demo could not start", "Choose View, then Offline demo to retry, or open the live workspace.");
-  }
-}
-
-async function loadLive(window: BrowserWindow) {
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    if (presentation) await startupStatus(window, "Connecting to TradeVelocity", "Opening the live workspace. Offline demo is available from the View menu.", true);
-    await Promise.race([window.loadURL(workspace), new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error("The live workspace took too long to respond.")), 35_000);
-    })]);
-  }
-  catch (cause) {
-    if (window.isDestroyed() || (cause instanceof Error && cause.message.includes("ERR_ABORTED"))) return;
-    if (offline) await loadOffline(window);
-    else await startupStatus(window, "Connection unavailable", "Reconnect and choose Live workspace from the View menu.");
-  } finally { clearTimeout(timer); }
-}
+const windowWorkspaces = new WeakMap<BrowserWindow, (mode: "live" | "offline") => Promise<void>>();
 
 function openWindow() {
   const window = new BrowserWindow({
@@ -102,11 +79,61 @@ function openWindow() {
   });
   window.on("page-title-updated", event => event.preventDefault());
   const signIn = browserLogin ? browserSignIn(window, origin, workspace, view) : null;
+  let opening: AbortController | undefined;
+  let statusPage: string | undefined;
+  const offlineLink = offline ? '<a href="tradevelocity-local:offline">Open Offline demo</a>' : "";
+  const liveLink = '<a href="tradevelocity-local:live">Retry live connection</a>';
+
+  async function openWorkspace(mode: "live" | "offline") {
+    if (window.isDestroyed() || (mode === "offline" && !offline)) return;
+    opening?.abort();
+    signIn?.cancel();
+    const attempt = new AbortController();
+    opening = attempt;
+    let timer: NodeJS.Timeout | undefined;
+
+    async function show(heading: string, detail: string, loading: boolean, actions = "") {
+      statusPage = startupStatus(heading, detail, loading, actions);
+      await window.loadURL(statusPage);
+    }
+
+    try {
+      if (mode === "offline" && offline) {
+        await show("Opening Offline demo", "Starting the bundled matching engine.", true);
+        const address = await offline.open();
+        attempt.signal.throwIfAborted();
+        await window.loadURL(address);
+        return;
+      }
+      if (browserLogin) {
+        await show("Connecting to the live workspace",
+          "Waiting for the TradeVelocity server. The free host may need about a minute to wake up.", true, offlineLink);
+        await waitForLiveBackend(origin, attempt.signal);
+      }
+      attempt.signal.throwIfAborted();
+      await Promise.race([window.loadURL(workspace), new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("The live page took too long to load.")), 25_000);
+      })]);
+    } catch {
+      if (attempt.signal.aborted || window.isDestroyed()) return;
+      if (mode === "offline") {
+        await show("Offline demo could not start", "Retry the demo or connect to the live workspace.", false, liveLink + offlineLink).catch(() => {});
+      } else {
+        await show("Live connection unavailable", "Check your internet connection or wait for the server, then retry.", false, liveLink + offlineLink).catch(() => {});
+      }
+    } finally {
+      clearTimeout(timer);
+      if (opening === attempt) opening = undefined;
+    }
+  }
+
+  windowWorkspaces.set(window, openWorkspace);
+  window.once("closed", () => opening?.abort());
   window.webContents.on("will-navigate", event => {
-    if (offline && isWorkspace(window.webContents.getURL()) && ["tradevelocity-local:offline", "tradevelocity-local:live"].includes(event.url)) {
+    const source = window.webContents.getURL();
+    if ((source === statusPage || isWorkspace(source)) && ["tradevelocity-local:offline", "tradevelocity-local:live"].includes(event.url)) {
       event.preventDefault();
-      if (event.url.endsWith(":offline")) { signIn?.cancel(); void loadOffline(window); }
-      else void loadLive(window);
+      void openWorkspace(event.url.endsWith(":offline") ? "offline" : "live");
       return;
     }
     if (signIn?.handle(event.url, window.webContents.getURL())) {
@@ -128,8 +155,7 @@ function openWindow() {
   window.webContents.on("did-start-navigation", event => {
     if (event.isMainFrame && isWorkspace(event.url)) signIn?.cancel();
   });
-  if (offline && process.argv.includes("--offline-demo")) void loadOffline(window);
-  else void loadLive(window);
+  void openWorkspace(offline && process.argv.includes("--offline-demo") ? "offline" : "live");
 }
 
 void app.whenReady().then(() => {
@@ -142,11 +168,11 @@ void app.whenReady().then(() => {
     {label: "View", submenu: [
       {label: "Live workspace", accelerator: "CmdOrCtrl+R", click: () => {
         const active = BrowserWindow.getFocusedWindow();
-        if (active) void loadLive(active);
+        if (active) void windowWorkspaces.get(active)?.("live");
       }},
       ...(offline ? [{label: "Offline demo", accelerator: "CmdOrCtrl+Shift+D", click: () => {
         const active = BrowserWindow.getFocusedWindow();
-        if (active) void loadOffline(active);
+        if (active) void windowWorkspaces.get(active)?.("offline");
       }}] : []),
       {role: "togglefullscreen"}, {role: "zoomIn"}, {role: "zoomOut"}, {role: "resetZoom"},
     ]},
