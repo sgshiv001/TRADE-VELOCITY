@@ -138,7 +138,7 @@ test("themes, dark dropdowns, watchlist and adjusted chart controls", async ({pa
   await page.getByRole("button", {name:"Later", exact:true}).click();
   await page.getByLabel("Chart style").selectOption("line");
   await expect(page.getByRole("img", {name:/adjusted closing line chart/})).toBeVisible();
-  await expect(page.locator(".panel").first()).toHaveCSS("background-color", "rgb(32, 43, 61)");
+  await expect(page.locator(".panel").first()).toHaveCSS("background-color", "rgb(25, 25, 29)");
   await page.screenshot({path:testInfo.outputPath("dark-market.png"),fullPage:true,animations:"disabled"});
   await page.getByRole("button", {name:"Switch to light mode"}).click();
   await expect(page.locator(".panel").first()).toHaveCSS("background-color", "rgb(255, 255, 255)");
