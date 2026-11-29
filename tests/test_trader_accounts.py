@@ -325,8 +325,10 @@ def test_funded_trader_orders_are_visible_and_match_across_accounts(backend, mon
     assert offer["remaining"] == 6
     observed = buyer.get(path, headers=buyer_headers).json()
     assert observed["orders"] == []
-    assert observed["trader_orders"] == [{"sequence": observed["trader_orders"][0]["sequence"], "side": "SELL",
-                                          "price": "1804", "remaining": 6, "own": False}]
+    sell_row, = observed["trader_orders"]
+    assert sell_row == {"sequence": sell_row["sequence"], "side": "SELL", "price": "1804", "remaining": 6,
+                        "own": False, "trader_label": sell_row["trader_label"]}
+    assert seller_trader["username"] not in sell_row["trader_label"]
 
     socket_headers = {"Host": "tradevelocity.test", "Origin": ORIGIN,
                       "Cookie": f"{COOKIE}={seller.cookies.get(COOKIE)}"}
@@ -338,8 +340,9 @@ def test_funded_trader_orders_are_visible_and_match_across_accounts(backend, mon
         visible = seller.get(path, headers=seller_headers).json()
         assert [order["order_id"] for order in visible["orders"]] == [offer["order_id"]]
         _, bid_row = visible["trader_orders"]
-        assert bid_row == {"sequence": bid_row["sequence"], "side": "BUY",
-                           "price": "1800", "remaining": 100, "own": False}
+        assert bid_row == {"sequence": bid_row["sequence"], "side": "BUY", "price": "1800", "remaining": 100,
+                           "own": False, "trader_label": bid_row["trader_label"]}
+        assert bid_row["trader_label"] != sell_row["trader_label"]
         assert seller.delete(f"/api/paper/orders/{bid['order_id']}", headers=seller_headers).status_code == 404
         matched = place(seller, seller_headers, "SELL", 40, "1800")
         assert matched["filled"] == 40
@@ -393,6 +396,7 @@ def test_shared_offer_executes_before_virtual_depth_and_closes_for_both_traders(
     for client, headers in ((buyer, buyer_headers), (seller, seller_headers)):
         row, = client.get(book, headers=headers).json()["trader_orders"]
         assert row["remaining"] == 6
+        assert row["trader_label"] == public_offer["trader_label"]
     assert seller.get("/api/paper/order-history?status=pending", headers=seller_headers).json()["orders"][0]["status"] == "partially_filled"
 
     take = {"take_sequence": public_offer["sequence"]}

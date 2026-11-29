@@ -69,6 +69,7 @@ test("Explore Markets matches a partial and full fill in two live trader views",
     const offers = buyer.page.getByRole("table", {name: "Sell orders"});
     const buy = offers.getByRole("button", {name: /^Buy from order #/});
     await expect(buy).toBeVisible();
+    await expect(offers.getByText(/^Trader [A-F0-9]{8}$/)).toBeVisible();
     await buy.click();
     await expect(buyer.page.getByLabel("Shares", {exact: true})).toHaveValue("10");
     await buyer.page.getByLabel("Shares", {exact: true}).fill("4");

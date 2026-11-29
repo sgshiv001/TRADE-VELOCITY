@@ -43,7 +43,8 @@ function TraderOrderSide({side, orders, take, online}: {
     {rows.length ? <table aria-label={label} className="tv2-trader-orders">
       <thead><tr><th>Limit price</th><th>Open shares</th></tr></thead>
       <tbody>{rows.slice(0, count).map(row => <tr key={row.sequence}>
-        <td><strong>{inr(row.price)}</strong><small>#{row.sequence}{row.own ? " · Your order" : ""}</small></td>
+        <td><strong>{inr(row.price)}</strong><small>#{row.sequence}{row.own ? " · Your order" : ""}</small>
+          {row.trader_label && <small>{row.trader_label}</small>}</td>
         <td><span>{number(row.remaining)}</span>{!row.own && <button type="button" className="text-button"
           aria-label={`${buy ? "Sell to" : "Buy from"} order #${row.sequence}`} disabled={!online}
           onClick={() => take(row)}>{buy ? "Sell" : "Buy"}</button>}</td>

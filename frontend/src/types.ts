@@ -155,6 +155,7 @@ export interface SharedOrder {
   side: "BUY" | "SELL";
   price: string;
   remaining: number;
+  trader_label?: string;
   own: boolean;
 }
 export interface Trade {

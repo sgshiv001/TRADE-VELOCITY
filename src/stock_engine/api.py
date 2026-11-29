@@ -897,6 +897,7 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
                         trader_orders.append({
                             "sequence": order["sequence"], "side": order["side"],
                             "price": order["price"], "remaining": order["remaining"],
+                            "trader_label": "Trader " + hashlib.sha256(order_owner_id.encode()).hexdigest()[:8].upper(),
                             "own": order_owner_id == owner,
                         })
             if owner:
