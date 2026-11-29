@@ -46,9 +46,18 @@ export function OrderTicket({ symbol, lab, changed, quote, shared, funded = fals
   const orderPath = funded ? "/paper/orders" : shared ? "/exchange/orders" : "/lab/orders";
   const describe = (result: OrderResult) => `${result.filled} shares filled · ${result.remaining} ${result.resting ? "shares open in the book" : "shares unfilled"}`;
   const orders = lab.orders.filter(order => order.symbol === symbol);
-  const best = (side === "BUY" ? lab.book.asks : lab.book.bids)[0];
+  const oppositeLevels = side === "BUY" ? lab.book.asks : lab.book.bids;
+  const best = oppositeLevels[0];
   const liveTarget = target && lab.trader_orders?.find(order => order.sequence === target.sequence);
   const offline = !local && !navigator.onLine;
+  const requested = Number(quantity);
+  const crossingDepth = review && !target ? oppositeLevels.reduce((shares, level) => {
+    const crosses = side === "BUY" ? Number(level.price) <= Number(price) : Number(level.price) >= Number(price);
+    return crosses ? shares + level.quantity : shares;
+  }, 0) : 0;
+  const cancelledShares = review?.reduce((sum, reviewed) =>
+    sum + (orders.find(order => order.order_id === reviewed.order_id)?.remaining ?? 0), 0) ?? 0;
+  const fillEstimate = Math.min(requested, Math.max(0, crossingDepth - cancelledShares));
 
   useEffect(() => {
     if (!selection || selection === appliedSelection.current || busy) return;
@@ -148,6 +157,7 @@ export function OrderTicket({ symbol, lab, changed, quote, shared, funded = fals
     {review && <div className="confirmation" aria-label="Review paper order">
       <p><strong>{tradeTypeLabels[tradeType]}</strong> · {side} {quantity} {symbol} at a limit of {inr(price)}. Limit value {inr(Number(quantity) * Number(price))}.</p>
       {target && <p>Match trader order #{target.sequence}. Any shares you leave will stay open on that trader’s order.</p>}
+      {!target && <p role="status"><strong>At current depth</strong> · {number(fillEstimate)} could fill now · {number(requested - fillEstimate)} would stay open. Quantities can change before confirmation.</p>}
       {!target && <p>Eligible trader orders fill first. Simulated depth can fill any remaining shares within your limit.</p>}
       <MarketPrice quote={quote} compact />
       {review.length > 0 && <p>This sell crosses {review.length} of your open buy orders. Confirm to cancel their {number(review.reduce((sum, order) => sum + order.remaining, 0))} remaining shares and submit the sell together.</p>}
