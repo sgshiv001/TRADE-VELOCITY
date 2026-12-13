@@ -522,6 +522,51 @@ def test_market_follow_keeps_resting_orders_and_discards_older_quotes(backend, m
     assert client.delete(f"/api/paper/orders/{order_id}", headers=headers).is_success
 
 
+def test_crypto_orders_share_virtual_cash_and_transfer_lots(backend, monkeypatch):
+    from datetime import datetime, timezone
+    from stock_engine.crypto_market import CryptoMarket
+
+    symbol = "CRYPTO-BTC"
+    stamp = datetime.now(timezone.utc).isoformat()
+    monkeypatch.setattr(CryptoMarket, "paper_quote", lambda self, selected: {
+        "symbol": selected, "price": 5000, "kind": "intraday", "as_of": stamp,
+        "source": "Fixed Kraken and FX test data", "simulation_supported": True,
+    })
+    app = backend()
+    seller, buyer = (TestClient(app, base_url=ORIGIN) for _ in range(2))
+    seller_headers = {"X-Session-ID": register(seller)["workspace_id"]}
+    buyer_headers = {"X-Session-ID": register(buyer)["workspace_id"]}
+    orders = "/api/paper/orders"
+    portfolio = "/api/account/portfolio"
+
+    def place(client, headers, side, quantity, price, **options):
+        return client.post(orders, headers={**headers, "Idempotency-Key": uuid4().hex}, json={
+            "order_id": uuid4().hex, "symbol": symbol, "side": side, "quantity": quantity,
+            "price": price, "confirmed": True, **options,
+        })
+
+    assert seller.get(f"/api/quote/{symbol}", headers=seller_headers).json()["price"] == 5000
+    assert seller.post(f"/api/paper/liquidity/{symbol}", headers=seller_headers).is_success
+    assert place(seller, seller_headers, "BUY", 8, "5007.50").json()["filled"] == 8
+    assert place(seller, seller_headers, "SELL", 9, "5050").status_code == 400
+    offer = place(seller, seller_headers, "SELL", 8, "5050").json()
+    assert offer["remaining"] == 8
+    book = f"/api/paper?symbol={symbol}"
+    row, = buyer.get(book, headers=buyer_headers).json()["trader_orders"]
+    result = place(buyer, buyer_headers, "BUY", 3, "5050", take_sequence=row["sequence"]).json()
+    assert result["filled"] == 3 and result["trades"][0]["sell_order_id"] == offer["order_id"]
+    assert buyer.get(book, headers=buyer_headers).json()["trader_orders"][0]["remaining"] == 5
+    seller_wallet = seller.get(portfolio, headers=seller_headers).json()
+    buyer_wallet = buyer.get(portfolio, headers=buyer_headers).json()
+    assert seller_wallet["cash"] == "975090.00"
+    assert seller_wallet["holdings"][0]["quantity"] == 5
+    assert seller_wallet["holdings"][0]["available_quantity"] == 0
+    assert buyer_wallet["cash"] == "984850.00"
+    assert buyer_wallet["holdings"][0]["quantity"] == 3
+    assert buyer_wallet["holdings"][0]["lot_size"] == "0.001"
+    assert seller.delete(f"{orders}/{offer['order_id']}", headers=seller_headers).is_success
+
+
 def test_native_sign_in_shares_profile_and_rejects_browser_token_requests(backend):
     app = backend()
     browser = TestClient(app, base_url=ORIGIN)

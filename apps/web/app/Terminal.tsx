@@ -18,10 +18,10 @@ export function DataState({error, retry, loading}: {error: string; retry: () => 
   </div>;
 }
 
-function Levels({side, levels}: {side: "Bid" | "Ask"; levels: Depth[]}) {
+function Levels({side, levels, units}: {side: "Bid" | "Ask"; levels: Depth[]; units: string}) {
   const max = Math.max(1, ...levels.map(level => level.quantity));
   return <div className={side === "Bid" ? "tv2-bids" : "tv2-asks"}>
-    <div className="tv2-level"><span>{side} price</span><span>Shares</span></div>
+    <div className="tv2-level"><span>{side} price</span><span>{units}</span></div>
     {levels.slice(0, 7).map(level => <div className="tv2-level" key={level.price}>
       <i style={{width: `${level.quantity / max * 100}%`}} /><strong>{inr(level.price)}</strong><span>{number(level.quantity)}</span>
     </div>)}
@@ -29,8 +29,8 @@ function Levels({side, levels}: {side: "Bid" | "Ask"; levels: Depth[]}) {
   </div>;
 }
 
-function TraderOrderSide({side, orders, take, online}: {
-  side: SharedOrder["side"]; orders: SharedOrder[]; take(order: SharedOrder): void; online: boolean;
+function TraderOrderSide({side, orders, take, online, units}: {
+  side: SharedOrder["side"]; orders: SharedOrder[]; take(order: SharedOrder): void; online: boolean; units: string;
 }) {
   const [count, setCount] = useState(6);
   const buy = side === "BUY";
@@ -41,7 +41,7 @@ function TraderOrderSide({side, orders, take, online}: {
   return <div className={buy ? "tv2-bids" : "tv2-asks"}>
     <h3>{label} <span>{rows.length}</span></h3>
     {rows.length ? <table aria-label={label} className="tv2-trader-orders">
-      <thead><tr><th>Limit price</th><th>Open shares</th></tr></thead>
+      <thead><tr><th>Limit price</th><th>Open {units.toLowerCase()}</th></tr></thead>
       <tbody>{rows.slice(0, count).map(row => <tr key={row.sequence}>
         <td><strong>{inr(row.price)}</strong><small>#{row.sequence}{row.own ? " · Your order" : ""}</small>
           {row.trader_label && <small>{row.trader_label}</small>}</td>
@@ -54,9 +54,10 @@ function TraderOrderSide({side, orders, take, online}: {
   </div>;
 }
 
-export default function Terminal({symbol, company, funded, theme, revision, online, refresh, holdings, availableShares, cash, local = false}: {
+export default function Terminal({symbol, company, funded, theme, revision, online, refresh, holdings, availableShares, cash, local = false, crypto}: {
   symbol: string; company?: Company; funded: boolean; theme: Theme; revision: number; online: boolean;
   refresh(): Promise<void>; holdings?: number; availableShares?: number; cash?: string; local?: boolean;
+  crypto?: {asset: string; lotSize: string};
 }) {
   const [period, setPeriod] = useState("3M");
   const [view, setView] = useState<"history" | "intraday">("history");
@@ -69,13 +70,15 @@ export default function Terminal({symbol, company, funded, theme, revision, onli
   const [quoteCycle, setQuoteCycle] = useState(0);
   const [depthError, setDepthError] = useState("");
   const [selection, setSelection] = useState<OrderSelection>();
+  const units = crypto ? "Lots" : "Shares";
+  const displaySymbol = crypto?.asset ?? symbol;
   const ticket = useRef<HTMLDivElement>(null);
   const current = encodeURIComponent(symbol);
   const book = useResource<Lab>(`/${funded ? "paper" : "lab"}?symbol=${current}`, revision);
   const reference = useResource<Quote>(`/quote/${current}`, quoteCycle);
-  const chart = useResource<History>(view === "history" ? `/companies/${current}?period=${period}` : null);
+  const chart = useResource<History>(!crypto && view === "history" ? `/companies/${current}?period=${period}` : null);
   const receivedQuote = reference.data ?? null;
-  const quoteSession = useQuoteSession(symbol, receivedQuote);
+  const quoteSession = useQuoteSession(symbol, crypto ? null : receivedQuote);
   const quote = receivedQuote?.kind === "intraday" && quoteSession &&
     Date.parse(receivedQuote.as_of ?? "") < quoteSession.points.at(-1)!.time * 1000 ? quoteSession.latest
       : receivedQuote ?? (reference.error ? {symbol, price: null, kind: "unavailable" as const, source: null, as_of: null} : null);
@@ -125,27 +128,28 @@ export default function Terminal({symbol, company, funded, theme, revision, onli
   }
 
   return <>
-    <div className="tv2-heading"><div><span className="tv2-kicker">NSE · {company?.sector ?? "Paper trading"}</span>
+    {!crypto && <div className="tv2-heading"><div><span className="tv2-kicker">NSE · {company?.sector ?? "Paper trading"}</span>
       <h1>{company?.name ?? symbol}</h1><p>{symbol} · {funded ? "Funded paper trading" : "Local practice session"}</p></div>
       <MarketPrice quote={quote} />
-    </div>
+    </div>}
     {!online && <p className="tv2-info" role="status">You’re offline. Reconnect to submit an order.</p>}
     {funded && <section className="tv2-surface tv2-shared-orders" aria-label="Shared trader orders">
-      <div className="tv2-panel-head"><h2>Shared trader orders · {symbol}</h2>
+      <div className="tv2-panel-head"><h2>Shared trader orders · {displaySymbol}</h2>
         <div className="tv2-order-actions">
-          <button className="tv2-button" aria-label={`Buy ${symbol}`} disabled={!synced} onClick={() => openTicket("BUY")}>Buy</button>
-          <button className="tv2-button tv2-outline" aria-label={`Sell ${symbol}`} disabled={!synced} onClick={() => openTicket("SELL")}>Sell</button>
+          <button className="tv2-button" aria-label={`Buy ${displaySymbol}`} disabled={!synced} onClick={() => openTicket("BUY")}>Buy</button>
+          <button className="tv2-button tv2-outline" aria-label={`Sell ${displaySymbol}`} disabled={!synced} onClick={() => openTicket("SELL")}>Sell</button>
         </div>
       </div>
       <p>Open paper bids and offers from all traders. Choose Buy or Sell on a row to trade at its displayed price.</p>
+      {crypto && <p>1 lot = {crypto.lotSize} {crypto.asset} · limits are in virtual INR per lot.</p>}
       {book.error && <DataState error="Shared orders may be out of date. Refresh to trade from the book." retry={book.reload} loading="" />}
       {book.data?.trader_orders ? <div className="tv2-shared-order-sides">
-        <TraderOrderSide side="BUY" orders={book.data.trader_orders} take={take} online={synced} />
-        <TraderOrderSide side="SELL" orders={book.data.trader_orders} take={take} online={synced} />
+        <TraderOrderSide side="BUY" orders={book.data.trader_orders} take={take} online={synced} units={units} />
+        <TraderOrderSide side="SELL" orders={book.data.trader_orders} take={take} online={synced} units={units} />
       </div> : !book.error && <DataState error="" retry={book.reload} loading="Loading shared orders…" />}
     </section>}
     <div className="tv2-terminal">
-      <div className="tv2-terminal-timeline"><section className="tv2-surface tv2-terminal-chart">
+      <div className="tv2-terminal-timeline">{!crypto && <section className="tv2-surface tv2-terminal-chart">
         <div className="tv2-panel-head"><h2>Price chart</h2><span className="tv2-badge">NSE · {symbol}</span></div>
         <div className="tv2-tabs" role="group" aria-label="Market chart view">
           <button aria-pressed={view === "history"} onClick={() => setView("history")}>Daily history</button>
@@ -173,22 +177,22 @@ export default function Terminal({symbol, company, funded, theme, revision, onli
           <p className="tv2-source">{!online ? "Quote checks paused while offline." : reference.error && quoteSession ? "Latest quote check failed. Showing the last observations." : "Checks every minute while this tab is visible. New timestamps appear as the provider updates."}</p>
         </>}
         {!local && (company || quote?.simulation_supported) && <ExchangeChartLink symbol={symbol} copyOnly={navigator.userAgent.includes("Electron/")} />}
-      </section>
+      </section>}
       <section className="tv2-surface">
         <div className="tv2-panel-head"><h2>Recent executions</h2><span className="tv2-badge">Simulated fills</span></div>
         {executions.length ? <div className="tv2-table-scroll"><table className="tv2-table">
-          <thead><tr><th>Time</th><th>Price</th><th>Shares</th></tr></thead>
+          <thead><tr><th>Time</th><th>Price{crypto && " per lot"}</th><th>{units}</th></tr></thead>
           <tbody>{executions.map(trade => <tr key={trade.trade_id}>
             <td>{tradeTime(trade.timestamp)}</td><td>{inr(trade.price)}</td><td>{number(trade.quantity)}</td>
-          </tr>)}</tbody></table></div> : <p>{book.data ? `No executions for ${symbol} yet.` : "Waiting for order book data."}</p>}
+          </tr>)}</tbody></table></div> : <p>{book.data ? `No executions for ${displaySymbol} yet.` : "Waiting for order book data."}</p>}
       </section></div>
       <div className="tv2-terminal-ticket" id="paper-order-ticket" ref={ticket} tabIndex={-1}>
-        {funded && <div className="tv2-ticket-balance"><span>Available <strong>{cash == null ? "—" : inr(cash)}</strong></span><span>Shares held <strong>{holdings == null ? "—" : number(holdings)}</strong></span></div>}
+        {funded && <div className="tv2-ticket-balance"><span>Available <strong>{cash == null ? "—" : inr(cash)}</strong></span><span>{units} held <strong>{holdings == null ? "—" : number(holdings)}</strong></span></div>}
         {!book.data ? <DataState error={book.error} retry={book.reload} loading="Loading simulated order book…" />
           : <><OrderTicket key={symbol} symbol={symbol} lab={book.data} changed={refresh} quote={quote} shared={funded} funded={funded}
-            local={local} availableShares={availableShares} selection={selection} />
+            local={local} availableShares={availableShares} selection={selection} lotSize={crypto?.lotSize} />
           <section className="tv2-surface tv2-depth"><div className="tv2-panel-head"><h2>Price depth</h2><span className="tv2-badge">Simulated</span></div>
-            <Levels side="Ask" levels={book.data.book.asks} /><Levels side="Bid" levels={book.data.book.bids} />
+            <Levels side="Ask" levels={book.data.book.asks} units={units} /><Levels side="Bid" levels={book.data.book.bids} units={units} />
           </section></>}
       </div>
     </div>

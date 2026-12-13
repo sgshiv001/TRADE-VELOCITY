@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
+from .crypto_market import PAPER_SYMBOLS
 from .session import ExchangeSession
 
 STARTING_CASH = Decimal("1000000.00")
@@ -108,9 +109,10 @@ def account_portfolio(exchange: ExchangeSession, owner: str, market: dict,
         cash -= change * trade.price
         position = positions.setdefault(trade.symbol, Position())
         realized += position.apply(change, trade.price)
+        units = "lots" if trade.symbol in PAPER_SYMBOLS else "shares"
         activity.append({"id": f"fill-{trade.trade_id}", "symbol": trade.symbol,
                          "amount": decimal_string(-change * trade.price), "timestamp": trade.timestamp,
-                         "description": f"{'Bought' if change > 0 else 'Sold'} {abs(change)} shares"})
+                         "description": f"{'Bought' if change > 0 else 'Sold'} {abs(change)} {units}"})
     reserved = Decimal(0)
     reserved_shares: dict[str, int] = {}
     for order in exchange.engine.active_orders():

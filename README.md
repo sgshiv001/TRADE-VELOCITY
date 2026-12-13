@@ -16,7 +16,7 @@ TradeVelocity is a paper trading simulator we built for our Advanced Data Struct
 
 To check syncing, open the same stock from a second trader account in another browser profile or on another device. Both screens show the open quantities. Ask your teammate to sell some shares directly into your bid, then fill or cancel the remainder. A fully filled order leaves the shared book and appears under **Orders → Completed**. The [two-account walkthrough](https://sgshiv001.github.io/TRADE-VELOCITY/#shared-orders) has the steps.
 
-Open **Crypto Markets** to view USD spot prices and daily candles from Kraken for BTC, ETH, SOL, XRP, ADA, and DOGE. Crypto market data is read-only.
+Open **Crypto Markets** to view USD spot prices and daily candles from Kraken for BTC, ETH, SOL, XRP, ADA, and DOGE. Crypto limit orders use the same virtual INR balance as stocks. The ticket shows the coin amount per lot and the INR price per lot.
 
 ## What you can explore
 

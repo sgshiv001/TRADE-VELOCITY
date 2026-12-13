@@ -5,6 +5,7 @@ import re
 from uuid import uuid4
 
 from .account_summary import account_portfolio
+from .crypto_market import PAPER_SYMBOLS
 from .models import Side
 from .session import ExchangeSession
 
@@ -77,7 +78,8 @@ def validate_limit(exchange: ExchangeSession, owner: str, symbol: str, side: str
         owned = next((row["quantity"] for row in portfolio["holdings"] if row["symbol"] == symbol), 0)
         reserved = sum(order["remaining"] for order in mine if order["side"] == "SELL")
         if quantity > owned - reserved:
-            raise ValueError("Insufficient available shares. Open buy orders become holdings only when they fill.")
+            units = "lots" if symbol in PAPER_SYMBOLS else "shares"
+            raise ValueError(f"Insufficient available {units}. Open buy orders become holdings only when they fill.")
 
 
 def refresh_virtual_depth(exchange: ExchangeSession, symbol: str, price: Decimal):

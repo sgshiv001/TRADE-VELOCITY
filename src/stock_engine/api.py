@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from .companies import COMPANIES
-from .crypto_market import ASSETS as CRYPTO_ASSETS, CryptoMarket
+from .crypto_market import ASSETS as CRYPTO_ASSETS, LOT_SIZES, PAPER_SYMBOLS, CryptoMarket
 from .desktop_signin import DesktopSignIn
 from .account_summary import account_portfolio, order_journal
 from .funded import SharedOrderChanged, VIRTUAL_MAKER, matching_trader_orders, refresh_virtual_depth, validate_limit
@@ -380,7 +380,13 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
         market = app.state.market
         references = quotes.current_marks()
         with funded.lock:
+            for symbol, reference in funded.account_data.get("maker_references", {}).items():
+                if symbol in PAPER_SYMBOLS:
+                    references[symbol] = {**reference, "source": reference.get("source", "Crypto reference")}
             data = account_portfolio(funded.lab, owner, market.marks(), funded_credits(funded, owner), references)
+        for row in data["holdings"]:
+            if row["symbol"] in PAPER_SYMBOLS:
+                row["lot_size"] = LOT_SIZES[PAPER_SYMBOLS[row["symbol"]]]
         return {**data, "market_as_of": market.as_of, "market_source": market.source}
 
     def funded_credits(session, owner):
@@ -758,6 +764,11 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
         if offline:
             raise HTTPException(503, "Connect to access crypto market prices")
         snapshot = crypto.read(symbol)
+        if not snapshot and not symbol:
+            return {"data": [
+                {"symbol": coin, "name": name, "lot_size": LOT_SIZES[coin], "price": None, "day_change": None, "volume": None}
+                for coin, (name, _, _) in CRYPTO_ASSETS.items()
+            ], "source": "Kraken", "as_of": None, "stale": True}
         if not snapshot:
             raise HTTPException(503, "Kraken data is temporarily unavailable. Try again shortly.")
         return snapshot
@@ -769,6 +780,10 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
         symbol = symbol.upper()
         client = request.state.trader.username if accounts else "local"
         fetch_allowed = not offline and not guard.limited(client, "quotes", 30)
+        if symbol in PAPER_SYMBOLS:
+            if not fetch_allowed:
+                raise HTTPException(429 if not offline else 503, "The crypto reference is unavailable. Try again shortly.")
+            return crypto.paper_quote(symbol)
         quote = quotes.lookup(symbol, app.state.market, fetch_allowed=fetch_allowed)
         return {**quote, "simulation_supported": symbol in COMPANIES}
 
@@ -776,12 +791,13 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
     def paper_liquidity(symbol: str, request: Request, context: OrderBookDependency,
                         follow: bool = False, key: RequestKey = None):
         symbol = symbol.upper()
-        if symbol not in COMPANIES:
+        if symbol not in COMPANIES and symbol not in PAPER_SYMBOLS:
             raise HTTPException(404, "Simulated liquidity is available for supported market symbols")
         owner = order_owner(request, context)
         if guard.limited(owner, "paper-liquidity", 8):
             raise HTTPException(429, "Wait one minute before refreshing simulated liquidity")
-        quote = quotes.lookup(symbol, app.state.market, fetch_allowed=not offline)
+        quote = (crypto.paper_quote(symbol) if symbol in PAPER_SYMBOLS else
+                 quotes.lookup(symbol, app.state.market, fetch_allowed=not offline))
         if not quote["price"] or not quote["as_of"]:
             raise HTTPException(503, "A market reference price is unavailable")
         stamp = datetime.fromisoformat(quote["as_of"])
@@ -801,7 +817,7 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
             refresh_virtual_depth(session.lab, symbol, price)
             references = session.account_data.get("maker_references", {})
             session.account_data = {**session.account_data, "maker_references": {
-                **references, symbol: {"as_of": quote["as_of"], "price": str(price)},
+                **references, symbol: {"as_of": quote["as_of"], "price": str(price), "source": quote["source"]},
             }}
             return {**result, "updated": True}
 

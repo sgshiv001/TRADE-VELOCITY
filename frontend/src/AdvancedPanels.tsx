@@ -18,7 +18,7 @@ export function PaperAccountStrip({symbol, revision}: {symbol: string; revision:
 export type Wallet = {
   cash: string; available_cash: string; reserved: string; equity: string; invested: string;
   realized: string; unrealized: string; contributed: string; withdrawn?: string; holdings_value: string; market_as_of: string; market_source: string;
-  holdings: {symbol: string; quantity: number; available_quantity?: number; average_cost: string; mark: string; mark_source: string; mark_as_of?: string | null; value: string; pnl: string}[];
+  holdings: {symbol: string; quantity: number; available_quantity?: number; lot_size?: string; average_cost: string; mark: string; mark_source: string; mark_as_of?: string | null; value: string; pnl: string}[];
   activity: {id: string; amount: string; timestamp: string | null; description: string; symbol?: string}[];
 };
 
@@ -126,9 +126,11 @@ export function PaperPortfolio({funds, revision}: {funds: boolean; revision: num
         </tbody></table></div> : <p className="workspace-copy">Fills, top-ups, and withdrawals will appear here.</p>}</section>
       </> : <section className="panel"><h2>Holdings</h2>
         <p className="fine-print">{data.market_source} · Daily prices through {data.market_as_of}. Practice symbols use the last simulated fill.</p>
-        {data.holdings.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Symbol</th><th>Shares</th><th>Average cost</th><th>Reference</th><th>Value</th><th>Open P&L</th></tr></thead><tbody>
-          {data.holdings.map(row => <tr key={row.symbol}><td>{row.symbol}</td><td>{number(row.quantity)}</td><td>{inr(row.average_cost)}</td>
-            <td>{inr(row.mark)} · {row.mark_as_of ? `Provider quote · ${tradeTime(row.mark_as_of)}` : row.mark_source === "daily_close" ? "Daily close" : "Simulated fill"}</td><td>{inr(row.value)}</td><td>{inr(row.pnl)}</td></tr>)}
+        {data.holdings.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Symbol</th><th>Quantity</th><th>Average cost</th><th>Reference</th><th>Value</th><th>Open P&L</th></tr></thead><tbody>
+          {data.holdings.map(row => <tr key={row.symbol}><td>{row.lot_size ? row.symbol.slice("CRYPTO-".length) : row.symbol}</td>
+            <td>{number(row.quantity)}{row.lot_size ? ` lots · ${(row.quantity * Number(row.lot_size)).toLocaleString("en-IN", {maximumFractionDigits: 3})} coins` : " shares"}</td>
+            <td>{inr(row.average_cost)}{row.lot_size && " / lot"}</td>
+            <td>{inr(row.mark)}{row.lot_size && " / lot"} · {row.mark_as_of ? `Provider quote · ${tradeTime(row.mark_as_of)}` : row.mark_source === "daily_close" ? "Daily close" : "Simulated fill"}</td><td>{inr(row.value)}</td><td>{inr(row.pnl)}</td></tr>)}
         </tbody></table></div> : <p className="workspace-copy">Holdings appear when a buy order fills in the funded book.</p>}
       </section>}
     </>}
@@ -143,12 +145,12 @@ export function Ledger({hosted, revision}: {hosted: boolean; revision: number}) 
   const [feedback, setFeedback] = useState({message: "", error: false});
   const journal = useResource<Journal>(`${venue}/order-history?offset=${offset}&status=${status}`, revision);
   async function cancel(order: Journal["orders"][number]) {
-    if (!window.confirm(`Cancel the remaining ${order.remaining_quantity} shares of ${order.symbol}?`)) return;
+    if (!window.confirm(`Cancel the remaining ${order.remaining_quantity} ${order.symbol.startsWith("CRYPTO-") ? "lots" : "shares"} of ${order.symbol}?`)) return;
     setCanceling(order.order_id);
     setFeedback({message: "", error: false});
     try {
       await api(`${venue}/orders/${encodeURIComponent(order.order_id)}`, {method: "DELETE"});
-      setFeedback({message: `Cancelled the remaining shares of ${order.symbol}.`, error: false});
+      setFeedback({message: `Cancelled the remaining quantity of ${order.symbol}.`, error: false});
     } catch (error) {
       setFeedback({message: errorText(error), error: true});
     } finally {
@@ -204,7 +206,7 @@ export function Inbox({revision}: {revision: number}) {
       <div className="panel-heading"><h2>Executions {inbox.data && `· ${inbox.data.unread} unread`}</h2>
         <button className="secondary-button" disabled={!inbox.data?.unread} onClick={() => void mark()}>Mark all read</button></div>
       {(error || inbox.error) && <p className="notice error" role="alert">{error || inbox.error}</p>}
-      {inbox.data?.items.map(row => <div className="v1-notification" key={row.id}><strong>{row.symbol} · {row.quantity} shares at {inr(row.price)}</strong><span>{row.read ? "Read" : "Unread"} · {tradeTime(row.timestamp)}</span></div>)}
+      {inbox.data?.items.map(row => <div className="v1-notification" key={row.id}><strong>{row.symbol} · {row.quantity} {row.symbol.startsWith("CRYPTO-") ? "lots" : "shares"} at {inr(row.price)}</strong><span>{row.read ? "Read" : "Unread"} · {tradeTime(row.timestamp)}</span></div>)}
       {inbox.data && !inbox.data.items.length && <p className="workspace-copy">There are no funded paper fills yet.</p>}
     </section></>;
 }

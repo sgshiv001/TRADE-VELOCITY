@@ -219,7 +219,8 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
             holdings={wallet.data ? position?.quantity ?? 0 : undefined}
             availableShares={wallet.data ? position ? position.available_quantity : 0 : undefined} />}
           {page === "demo" && offline && <PresentationDemo />}
-          {page === "crypto" && !offline && <CryptoMarkets theme={theme} />}
+          {page === "crypto" && !offline && <CryptoMarkets theme={theme} wallet={wallet.data} bookRevision={revision}
+            online={live.online} refresh={refresh} />}
           {page === "markets" && <div className="tv2-market-list" hidden={marketDetail}>
             <Explore market={market.data} error={market.error} retry={market.reload} trade={value => navigate("markets", value, true)}
               watched={watched} toggle={profile.data ? value => void toggle(value) : undefined} />
