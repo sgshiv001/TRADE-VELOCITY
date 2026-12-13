@@ -199,6 +199,21 @@
 .tv2-access .access-panel p a { color: var(--tv-highlight); }
 .tv2-theme-select { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--tv-muted); }
 .tv2-access .tv2-theme-select { margin-top: 14px; }
+.tv2-access.tv2-access-signup { display: block; padding: clamp(20px, 4vw, 56px); }
+.tv2-register-header { max-width: 1060px; margin: 0 auto 28px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
+.tv2-access-signup .access-panel { max-width: 590px; padding: clamp(20px, 5vw, 44px); }
+.tv2-signup-steps { display: flex; gap: 16px; margin: 0 0 18px; padding: 0; list-style: none; color: var(--tv-muted); }
+.tv2-signup-steps [aria-current="step"] { color: var(--tv-text); font-weight: 700; border-bottom: 2px solid var(--tv-highlight); }
+.tv2-access .access-panel form .tv2-agreement label { display: flex; align-items: flex-start; gap: 8px; }
+.tv2-agreement input[type="checkbox"] { inline-size: 18px; block-size: 18px; flex: none; margin: 2px 0 0; }
+.tv2-agreement p, .tv2-policies nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.tv2-agreement p { margin-block: 9px 0; font-size: 13px; }
+.tv2-policies { max-width: 860px; padding-block: clamp(26px, 6vw, 68px); }
+.tv2-policies h1 { font-size: clamp(32px, 6vw, 52px); }
+.tv2-policies nav { margin-block: 18px 24px; gap: 12px 20px; }
+.tv2-policies section { margin-block: 16px; scroll-margin-top: 100px; }
+.tv2-policies h3 { margin-block: 18px 4px; }
+.tv2-policies section p { max-width: 74ch; }
 .tv2-desktop-approval { display: grid; place-items: center; padding: 22px; }
 .tv2-desktop-approval > section { width: min(100%, 550px); padding: clamp(20px, 5vw, 34px); }
 .tv2-desktop-approval .tv2-panel-head { flex-wrap: wrap; margin-bottom: 18px; }

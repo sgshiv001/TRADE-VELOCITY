@@ -65,6 +65,8 @@ class Accounts:
                 """)
                 connection.execute("CREATE INDEX IF NOT EXISTS trader_logins_expiration ON trader_logins(expires_at)")
                 connection.execute("ALTER TABLE trader_accounts ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ")
+                connection.execute("ALTER TABLE trader_accounts ADD COLUMN IF NOT EXISTS agreement_version TEXT")
+                connection.execute("ALTER TABLE trader_accounts ADD COLUMN IF NOT EXISTS agreement_accepted_at TIMESTAMPTZ")
                 for book_id in (SHARED_BOOK, FUNDED_BOOK):
                     connection.execute(
                         "INSERT INTO sessions VALUES (%s, %s, 0, %s) ON CONFLICT (session_id) DO NOTHING",
@@ -72,7 +74,7 @@ class Accounts:
             self.initialized = True
 
     def register(self, username: str, password: str, previous_token: str = "", *,
-                 verification_token: str = "") -> str | None:
+                 verification_token: str = "", agreement_version: str | None = None) -> str | None:
         if not self.initialized:
             self.check()
         with self.password_workers:
@@ -89,9 +91,10 @@ class Accounts:
                 "INSERT INTO sessions (session_id, metadata, revision, updated_at) VALUES (%s, %s, 0, %s)",
                 (workspace_id, '{"reviews":{}}', datetime.now(timezone.utc).isoformat()))
             created = connection.execute("""
-                INSERT INTO trader_accounts (username, password_hash, workspace_id)
-                VALUES (%s, %s, %s) ON CONFLICT (username) DO NOTHING RETURNING username
-            """, (username, password_hash, workspace_id)).fetchone()
+                INSERT INTO trader_accounts (username, password_hash, workspace_id, agreement_version, agreement_accepted_at)
+                VALUES (%s, %s, %s, %s, %s) ON CONFLICT (username) DO NOTHING RETURNING username
+            """, (username, password_hash, workspace_id, agreement_version,
+                  datetime.now(timezone.utc) if agreement_version else None)).fetchone()
             if not created:
                 connection.rollback()
                 return None
@@ -104,13 +107,19 @@ class Accounts:
             self._issue(connection, username, token, previous_token)
         return token
 
-    def login(self, username: str, password: str, previous_token: str = "") -> str | None:
+    def login(self, identifier: str, password: str, previous_token: str = "", *, by_email: bool = False) -> str | None:
         if not self.initialized:
             self.check()
         with self.store.connect() as connection:
-            row = connection.execute(
-                "SELECT password_hash FROM trader_accounts WHERE username=%s", (username,)).fetchone()
-        password_hash = row[0] if row else self.dummy_hash
+            if by_email:
+                row = connection.execute("""
+                    SELECT account.username, account.password_hash FROM trader_verified_contacts AS contact
+                    JOIN trader_accounts AS account USING (username) WHERE contact.email=%s
+                """, (identifier,)).fetchone() if self.signup_verification else None
+            else:
+                row = connection.execute(
+                    "SELECT username, password_hash FROM trader_accounts WHERE username=%s", (identifier,)).fetchone()
+        password_hash = row[1] if row else self.dummy_hash
         with self.password_workers:
             try:
                 self.hasher.verify(password_hash, password)
@@ -118,6 +127,7 @@ class Accounts:
                 return None
             if not row:
                 return None
+            username = row[0]
             updated = self.hasher.hash(password) if self.hasher.check_needs_rehash(password_hash) else None
         token = secrets.token_urlsafe(32)
         with self.store.connect() as connection:

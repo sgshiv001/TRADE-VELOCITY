@@ -87,6 +87,10 @@ class Credentials(BaseModel):
     username: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_]+$")
     password: str = Field(min_length=1, max_length=128)
 
+class BrowserCredentials(BaseModel):
+    identifier: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+
 
 class SignupContacts(BaseModel):
     username: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_]+$")
@@ -94,6 +98,7 @@ class SignupContacts(BaseModel):
 
 
 class Registration(Credentials):
+    agreement_version: Literal["2026-12-13"] | None = None
     verification_token: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{43}$")
     email_code: str | None = Field(default=None, pattern=r"^[0-9]{6}$")
 
@@ -501,15 +506,21 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
             raise HTTPException(503, "The verification email could not be sent. Try again shortly") from None
         return {"verification_token": token, "expires_in": VERIFICATION_SECONDS}
 
-    def sign_in_account(payload: Credentials, request: Request, *, register: bool, device: bool = False):
+    def sign_in_account(payload: Credentials | BrowserCredentials, request: Request, *, register: bool, device: bool = False):
         from .accounts import SESSION_LIFETIME
 
         if register and len(payload.password) < 12:
             raise HTTPException(400, "Use a password with at least 12 characters")
-        username = payload.username.lower()
+        identifier = (payload.identifier if isinstance(payload, BrowserCredentials) else payload.username).strip().lower()
+        by_email = not register and isinstance(payload, BrowserCredentials) and "@" in identifier
+        if by_email:
+            try:
+                identifier = normalize_email(identifier)
+            except ValueError:
+                raise HTTPException(401, "Incorrect sign-in details") from None
         client = request.client.host if request.client else "unknown"
         action = "register" if register else "sign-in"
-        if guard.limited(client, action, 30) or guard.limited(username, "account-" + action, 8):
+        if guard.limited(client, action, 30) or guard.limited(identifier, "account-" + action, 8):
             raise HTTPException(429, "Too many attempts. Try again in one minute.", headers={"Retry-After": "60"})
         previous_token = account_token(request.headers, request.cookies)
         if register:
@@ -519,19 +530,20 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
                     if not (isinstance(payload, Registration) and payload.verification_token and payload.email_code):
                         raise VerificationRequired("Verify your email to create an account")
                     verification_token = payload.verification_token
-                    signup_verification.verify(username, verification_token, payload.email_code)
-                token = accounts.register(username, payload.password, previous_token,
-                                          verification_token=verification_token)
+                    signup_verification.verify(identifier, verification_token, payload.email_code)
+                token = accounts.register(identifier, payload.password, previous_token,
+                                          verification_token=verification_token,
+                                          agreement_version=payload.agreement_version if isinstance(payload, Registration) else None)
             except VerificationRequired as exc:
                 raise HTTPException(400, str(exc)) from None
         else:
-            token = accounts.login(username, payload.password, previous_token)
+            token = accounts.login(identifier, payload.password, previous_token, by_email=by_email)
         if token is None:
             if register:
                 if signup_verification:
                     raise HTTPException(409, "Could not create an account with those details")
                 raise HTTPException(409, "Choose a different username")
-            raise HTTPException(401, "Incorrect username or password")
+            raise HTTPException(401, "Incorrect username or password" if not isinstance(payload, BrowserCredentials) else "Incorrect sign-in details")
         if device:
             return JSONResponse({"token": token, "expires_in": SESSION_LIFETIME}, status_code=201 if register else 200)
         response = JSONResponse({"authenticated": True}, status_code=201 if register else 200)
@@ -623,9 +635,9 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
                           for username, workspace, last_active, active, _ in rows]}
 
     @app.post("/api/auth/login")
-    def login(payload: Login | Credentials, request: Request):
+    def login(payload: Login | Credentials | BrowserCredentials, request: Request):
         if accounts:
-            if not isinstance(payload, Credentials):
+            if not isinstance(payload, (Credentials, BrowserCredentials)):
                 raise HTTPException(400, "Enter your username and password")
             return sign_in_account(payload, request, register=False)
         if guard.settings.mode == "local":

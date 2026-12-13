@@ -110,7 +110,18 @@ class SignupVerification:
                 INSERT INTO signup_verifications (token_digest, username, email, email_code_digest, expires_at)
                 VALUES (%s, %s, %s, %s, now() + %s * interval '1 second')
             """, (digest(token), username, email, self.code_digest(token, code), VERIFICATION_SECONDS))
-        self.provider.send_code(email, code)
+        try:
+            self.provider.send_code(email, code)
+        except DeliveryUnavailable:
+            with self.store.connect() as connection:
+                connection.execute("DELETE FROM signup_verifications WHERE token_digest = %s", (digest(token),))
+            raise
+        with self.store.connect() as connection:
+            connection.execute("""
+                DELETE FROM signup_verifications WHERE username = %s AND email = %s
+                    AND token_digest <> %s
+                    AND expires_at <= (SELECT expires_at FROM signup_verifications WHERE token_digest = %s)
+            """, (username, email, digest(token), digest(token)))
         return token
 
     def verify(self, username: str, token: str, email_code: str):

@@ -195,7 +195,7 @@ def test_email_code_is_required_and_consumed_at_registration(verified_backend):
     assert client.post("/api/auth/signup/start", json=contact).status_code == 429
     code = delivery.sent[contact["email"].lower()]
     wrong_code = "000000" if code != "000000" else "111111"
-    details = {**credentials, "verification_token": token, "email_code": wrong_code}
+    details = {**credentials, "verification_token": token, "email_code": wrong_code, "agreement_version": "2026-12-13"}
     assert client.post("/api/auth/register", json={**details, "username": "other_trader"}).status_code == 400
     assert client.post("/api/auth/register", json=details).status_code == 400
     assert client.get("/api/auth/status").json()["authenticated"] is False
@@ -210,7 +210,13 @@ def test_email_code_is_required_and_consumed_at_registration(verified_backend):
     with app.state.store.connect() as connection:
         record = connection.execute("SELECT email, phone FROM trader_verified_contacts WHERE username=%s",
                                     (identity["username"],)).fetchone()
+        agreement = connection.execute("SELECT agreement_version, agreement_accepted_at FROM trader_accounts WHERE username=%s",
+                                       (identity["username"],)).fetchone()
     assert record == (contact["email"].lower(), None)
+    assert agreement[0] == "2026-12-13" and agreement[1] is not None
+    assert client.post("/api/auth/logout").is_success
+    assert client.post("/api/auth/login", json={"identifier": contact["email"], "password": PASSWORD}).is_success
+    assert client.get("/api/auth/status").json()["trader"]["workspace_id"] == identity["workspace_id"]
 
 
 def test_device_registration_requires_a_fresh_challenge(verified_backend):

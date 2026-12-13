@@ -68,7 +68,7 @@ When enabled, new traders verify their email with a six-digit code before the wo
 
 1. Verify a Brevo sender address and enable transactional sending. Check delivery with a controlled test recipient. [Brevo transactional email setup](https://developers.brevo.com/docs/send-a-transactional-email)
 2. Follow the database recovery procedure above and apply `python -m alembic upgrade head` with the migration dependencies installed. Revision `0004_email_only_signup` allows email-only registration and preserves existing verified contacts.
-3. Set `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, and a random `TRADEVELOCITY_SIGNUP_OTP_SECRET` of at least 32 bytes in the server environment. Set `TRADEVELOCITY_SIGNUP_OTP=1` after the migration and provider setup succeed. Existing traders can sign in with their username and password.
+3. Set `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, and a random `TRADEVELOCITY_SIGNUP_OTP_SECRET` of at least 32 bytes in the server environment. Set `TRADEVELOCITY_SIGNUP_OTP=1` after the provider setup succeeds. The hosted Docker image runs the PostgreSQL migrations before startup when the flag is enabled. Existing traders can sign in with their username and password, and new traders can also use their verified email address.
 4. Verify new-account creation through the hosted website and the current native client. Publish a native client that supports the verification screens before enabling the requirement for public signup.
 
 PostgreSQL stores verified addresses and keyed digests of pending codes. A challenge expires after ten minutes, allows five submissions, and is consumed when the account is created. Keep delivery credentials and the signing secret in the hosting secret store.
