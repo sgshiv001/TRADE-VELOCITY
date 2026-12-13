@@ -20,7 +20,10 @@ export function ChartStyle({mode, setMode, styles = chartStyles}: {
   </select>;
 }
 
-export function priceChart(container: HTMLElement, theme: Theme) {
+const usd = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", maximumFractionDigits: 4});
+export const formatUsd = (value: number) => usd.format(value);
+
+export function priceChart(container: HTMLElement, theme: Theme, priceFormatter: (value: number) => string = inr) {
   const light = theme === "light";
   const grid = light ? "#e5e6e8" : "#292a30";
   const up = light ? "#087856" : "#10b981";
@@ -34,7 +37,7 @@ export function priceChart(container: HTMLElement, theme: Theme) {
     grid: {horzLines: {color: grid}, vertLines: {color: grid}},
     rightPriceScale: {borderColor: grid},
     timeScale: {borderColor: grid},
-    localization: {priceFormatter: inr},
+    localization: {priceFormatter},
   });
   return {chart, up, down};
 }
@@ -47,32 +50,34 @@ export function baselineOptions(base: number, up: string, down: string) {
   };
 }
 
-export function MarketChart({bars, symbol, mode = "candles", average = false, showVolume = true, theme = "dark"}: {
+export function MarketChart({bars, symbol, mode = "candles", average = false, showVolume = true, theme = "dark", currency = "INR"}: {
   bars: ChartBar[]; symbol: string; mode?: ChartMode;
-  average?: boolean; showVolume?: boolean; theme?: Theme;
+  average?: boolean; showVolume?: boolean; theme?: Theme; currency?: "INR" | "USD";
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState<ChartBar>();
+  const formatPrice = currency === "USD" ? formatUsd : inr;
   useEffect(() => {
     if (!root.current || !bars.length) return;
-    const {chart, up, down} = priceChart(root.current, theme);
+    const {chart, up, down} = priceChart(root.current, theme, formatPrice);
     chart.priceScale("right").applyOptions({scaleMargins: {top: .12, bottom: showVolume ? .26 : .12}});
     const data: CandlestickData<Time>[] = bars.map(({date, open, high, low, close}) => ({
       time: date, open, high, low, close,
     }));
     const closes = data.map(({time, close}) => ({time, value: close}));
+    const priceOptions = currency === "USD" ? {priceFormat: {type: "price" as const, precision: 4, minMove: 0.0001}} : {};
     if (mode === "candles") {
       chart.addSeries(CandlestickSeries, {
-        upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, borderVisible: false,
+        ...priceOptions, upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, borderVisible: false,
       }).setData(data);
     } else if (mode === "bars") {
-      chart.addSeries(BarSeries, {upColor: up, downColor: down}).setData(data);
+      chart.addSeries(BarSeries, {...priceOptions, upColor: up, downColor: down}).setData(data);
     } else if (mode === "baseline") {
-      chart.addSeries(BaselineSeries, baselineOptions(closes[0].value, up, down)).setData(closes);
+      chart.addSeries(BaselineSeries, {...priceOptions, ...baselineOptions(closes[0].value, up, down)}).setData(closes);
     } else {
       const trend = closes.at(-1)!.value >= closes[0].value ? up : down;
-      if (mode === "line") chart.addSeries(LineSeries, {color: trend, lineWidth: 2}).setData(closes);
-      else chart.addSeries(AreaSeries, {lineColor: trend, topColor: trend + "45", bottomColor: trend + "04"}).setData(closes);
+      if (mode === "line") chart.addSeries(LineSeries, {...priceOptions, color: trend, lineWidth: 2}).setData(closes);
+      else chart.addSeries(AreaSeries, {...priceOptions, lineColor: trend, topColor: trend + "45", bottomColor: trend + "04"}).setData(closes);
     }
     if (showVolume) {
       const volume = chart.addSeries(HistogramSeries, {priceScaleId: "", priceFormat: {type: "volume"}, priceLineVisible: false, lastValueVisible: false});
@@ -88,15 +93,15 @@ export function MarketChart({bars, symbol, mode = "candles", average = false, sh
     chart.subscribeCrosshairMove(({time}) => setCursor(typeof time === "string" ? byDate.get(time) : undefined));
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [bars, mode, average, showVolume, theme]);
+  }, [bars, mode, average, showVolume, theme, formatPrice, currency]);
 
   const displayed = cursor ?? bars.at(-1);
   const previous = displayed && bars[bars.indexOf(displayed) - 1];
   return <>
     {displayed && <div className="tv2-ohlc" aria-label={`${symbol} daily prices`}>
-      <span>{displayed.date}</span><span>O <strong>{inr(displayed.open)}</strong></span>
-      <span>H <strong>{inr(displayed.high)}</strong></span><span>L <strong>{inr(displayed.low)}</strong></span>
-      <span>C <strong>{inr(displayed.close)}</strong></span><span>Vol <strong>{number(displayed.volume)}</strong></span>
+      <span>{displayed.date}</span><span>O <strong>{formatPrice(displayed.open)}</strong></span>
+      <span>H <strong>{formatPrice(displayed.high)}</strong></span><span>L <strong>{formatPrice(displayed.low)}</strong></span>
+      <span>C <strong>{formatPrice(displayed.close)}</strong></span><span>Vol <strong>{number(displayed.volume)}</strong></span>
       {previous && <PriceMove value={displayed.close} base={previous.close} label="vs. prior close" />}
     </div>}
     <div className="tv2-chart" ref={root} role="img" aria-label={`${symbol} historical price and volume chart`} />

@@ -34,12 +34,12 @@ export default async function Page() {
       <div className="tv2-site-width tv2-site-nav">
         <Brand />
         <nav aria-label="Product navigation">
-          <a href="#trading">Trading</a><a href="#analyst">AI Analyst</a><a href="#markets">Markets</a>
+          <a href="#trading">Trading</a><a href="#analyst">AI Analyst</a><a href="#markets">Markets</a><a href="/app?view=crypto">Crypto</a>
           <a href="/download">Download</a><a href="#help">Help</a>
         </nav>
         <div className="tv2-site-account"><a href="/login">Sign in</a><a className="tv2-button" href="/signup">Create account</a></div>
         <details className="tv2-site-mobile"><summary>Menu</summary>
-          <a href="#trading">Trading</a><a href="#analyst">AI Analyst</a><a href="#markets">Markets</a>
+          <a href="#trading">Trading</a><a href="#analyst">AI Analyst</a><a href="#markets">Markets</a><a href="/app?view=crypto">Crypto</a>
           <a href="/download">Download</a><a href="#help">Help</a><a href="/login">Sign in</a><a href="/signup">Create account</a>
         </details>
       </div>
@@ -65,7 +65,7 @@ export default async function Page() {
           <div className="tv2-feature-grid">
             <article><Layers3 /><h3>Trading terminal</h3><p>Open a chart, check the order book, and review a limit order before submitting it to the simulated exchange.</p><a href="/app?view=trade">Open terminal <ArrowRight size={15} /></a></article>
             <article id="analyst"><Focus /><h3>AI Analyst</h3><p>Explore technical signals, supporting evidence, and next-session estimates where the data supports a forecast.</p><a href="/app?view=analyst">Explore analysis <ArrowRight size={15} /></a></article>
-            <article id="markets"><ChartNoAxesCombined /><h3>Market discovery</h3><p>Find companies in the supported NSE universe, compare daily moves, and build a watchlist.</p><a href="/app?view=markets">Browse markets <ArrowRight size={15} /></a></article>
+            <article id="markets"><ChartNoAxesCombined /><h3>Market discovery</h3><p>Explore NSE stocks and follow crypto spot prices and historical charts.</p><a href="/app?view=markets">Browse stocks <ArrowRight size={15} /></a></article>
             <article><Wallet /><h3>Portfolio and funds</h3><p>Track holdings, virtual cash, reservations, and your simulated trade history in the same account.</p><a href="/app?view=portfolio">View portfolio <ArrowRight size={15} /></a></article>
           </div>
         </div>

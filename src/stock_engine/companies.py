@@ -1,4 +1,4 @@
-"""A small, curated NSE company universe; no generated financial fundamentals."""
+"""NSE companies supported by the trading workspace."""
 
 from dataclasses import dataclass
 
@@ -31,5 +31,13 @@ COMPANIES = {
         Company("BHARTIARTL", "Bharti Airtel", "Telecommunications", "Telecommunications services, including mobile connectivity, broadband, and enterprise networks.", "https://www.airtel.in/", "#f472b6"),
         Company("LT", "Larsen & Toubro", "Industrials", "Engineering, construction, manufacturing, and technology businesses.", "https://www.larsentoubro.com/corporate/about-lt-group", "#fbbf24"),
         Company("ITC", "ITC", "Consumer goods", "An Indian group with FMCG, paperboards and packaging, agriculture, and IT businesses.", "https://itcportal.com/about-itc/our-profile.html", "#34d399"),
+        Company("SBIN", "State Bank of India", "Banking", "Retail and commercial banking, lending, and investment services.", "https://sbi.co.in/", "#38bdf8"),
+        Company("AXISBANK", "Axis Bank", "Banking", "Retail, commercial, and corporate banking services.", "https://www.axisbank.com/", "#f472b6"),
+        Company("WIPRO", "Wipro", "Technology", "Technology services and consulting.", "https://www.wipro.com/", "#a78bfa"),
+        Company("HCLTECH", "HCLTech", "Technology", "IT services, software, and engineering.", "https://www.hcltech.com/", "#60a5fa"),
+        Company("TATASTEEL", "Tata Steel", "Materials", "Steel manufacturing and distribution.", "https://www.tatasteel.com/", "#94a3b8"),
+        Company("MARUTI", "Maruti Suzuki India", "Automotive", "Passenger car manufacturing and sales.", "https://www.marutisuzuki.com/", "#fb923c"),
+        Company("SUNPHARMA", "Sun Pharmaceutical Industries", "Healthcare", "Specialty and generic pharmaceuticals.", "https://sunpharma.com/", "#34d399"),
+        Company("NTPC", "NTPC", "Utilities", "Power generation and energy projects.", "https://ntpc.co.in/", "#fbbf24"),
     )
 }

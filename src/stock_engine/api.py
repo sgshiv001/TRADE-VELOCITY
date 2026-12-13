@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from .companies import COMPANIES
+from .crypto_market import ASSETS as CRYPTO_ASSETS, CryptoMarket
 from .desktop_signin import DesktopSignIn
 from .account_summary import account_portfolio, order_journal
 from .funded import SharedOrderChanged, VIRTUAL_MAKER, matching_trader_orders, refresh_virtual_depth, validate_limit
@@ -168,11 +169,19 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
     app.state.security = guard = SecurityGuard(settings, accounts=accounts)
     app.middleware("http")(guard.protect)
     cached_market = app.state.data_dir.parent / "market-history.json"
-    app.state.market = market if market is not None else load_market_data(cached_market if cached_market.exists() else SNAPSHOT_PATH)
+    if market is None:
+        market = load_market_data(SNAPSHOT_PATH)
+        if cached_market.exists():
+            cached = load_market_data(cached_market)
+            if cached.histories:
+                cached.histories = {**market.histories, **cached.histories}
+                market = cached
+    app.state.market = market
     app.state.sessions = {}
     app.state.registry_lock = RLock()
     app.state.market_lock = RLock()
     quotes = MarketQuotes()
+    crypto = CryptoMarket()
     admin_username = os.environ.get("TRADEVELOCITY_ADMIN_USERNAME", "").strip().lower()
     frontend = Path(os.environ.get("TRADEVELOCITY_WEB_DIR") or PROJECT_ROOT / "frontend" / "dist")
     pages = app_pages(frontend) if serve_frontend else {}
@@ -740,6 +749,19 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
                 "available": bool(companies),
                 "basket_change": sum(changes) / len(changes) if changes else None}
 
+    @app.get("/api/crypto")
+    @app.get("/api/crypto/{symbol}")
+    def crypto_prices(symbol: str = ""):
+        symbol = symbol.upper()
+        if symbol and symbol not in CRYPTO_ASSETS:
+            raise HTTPException(404, "Crypto market was not found")
+        if offline:
+            raise HTTPException(503, "Connect to access crypto market prices")
+        snapshot = crypto.read(symbol)
+        if not snapshot:
+            raise HTTPException(503, "Kraken data is temporarily unavailable. Try again shortly.")
+        return snapshot
+
     @app.get("/api/quote/{symbol}")
     def market_quote(symbol: str, request: Request):
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9.&-]{0,15}", symbol):
@@ -851,6 +873,8 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
 
     @app.get("/api/demo/fifo/{symbol}")
     def presentation_fifo(symbol: str, step: Annotated[int, Query(ge=0, le=3)] = 0):
+        if accounts:
+            raise HTTPException(404, "This workspace is unavailable")
         if not re.fullmatch(r"DEMO[A-F0-9]{8}", symbol):
             raise HTTPException(400, "Choose a synthetic demo symbol.")
         demo = ExchangeSession()

@@ -176,8 +176,9 @@ def from_snapshot(payload: dict) -> MarketData:
         raise ValueError("synthetic market snapshots are not accepted")
     histories = {}
     for symbol in COMPANIES:
-        frame = pd.DataFrame(payload["histories"][symbol]).set_index("Date")
-        histories[symbol] = clean_history(frame)
+        if symbol in payload["histories"]:
+            frame = pd.DataFrame(payload["histories"][symbol]).set_index("Date")
+            histories[symbol] = clean_history(frame)
     return MarketData(histories, str(payload["source"]), str(payload["fetched_at"]))
 
 

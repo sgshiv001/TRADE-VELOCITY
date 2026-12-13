@@ -117,12 +117,10 @@ export default function AccessGate({children, redesigned = false, theme, themeCo
       {!redesigned && <div className="trader-access-brand"><img src="/icon-192.png" alt="" /><span>TRADEVELOCITY</span></div>}
       <h1 id="access-heading">{desktopAdmin ? "Admin sign in" : signup ? "Create your account" : "Sign in"}</h1>
       <p>{desktopApproval ? "Sign in to approve the request from your desktop app."
-        : desktopAdmin ? "Sign in with the authorized TradeVelocity administrator account." : "Use your demo demat account to trade with virtual cash and shares."}</p>
+        : desktopAdmin ? "Sign in with the authorized TradeVelocity administrator account." : "Sign in to trade with virtual cash and shares."}</p>
       {themeControl}
       {error && <p className="notice error" role="alert">{error}</p>}
-      {inDesktop ? <div><p><a className="tv2-button" href="tradevelocity-local:signin">Continue in browser</a></p>
-        {new URLSearchParams(location.search).get("presentation") === "1" &&
-          <p><a href="tradevelocity-local:offline">Open Offline demo</a></p>}</div>
+      {inDesktop ? <p><a className="tv2-button" href="tradevelocity-local:signin">Continue in browser</a></p>
         : <form onSubmit={event => { event.preventDefault(); void signIn(); }}>
         {enteringCodes ? <>
           <p role="status">Enter the code sent to your email. It expires after 10 minutes.</p>

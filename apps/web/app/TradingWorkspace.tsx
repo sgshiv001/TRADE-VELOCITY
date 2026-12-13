@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bell, BookOpen, BrainCircuit, ChartCandlestick, CircleHelp, Compass, History,
-  FlaskConical, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, PanelLeftClose, Search, Settings,
+  Bitcoin, FlaskConical, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, PanelLeftClose, Search, Settings,
   ShieldCheck, Sparkles, Star, Sun, TrendingUp, Wallet, X,
 } from "lucide-react";
 import type { Trader } from "../../../frontend/src/AccessGate";
@@ -20,12 +20,14 @@ import Intelligence from "./Intelligence";
 import { ExecutedTrades, Explore, Overview } from "./MarketViews";
 import Terminal, { DataState } from "./Terminal";
 import PresentationDemo from "./PresentationDemo";
+import CryptoMarkets from "./CryptoMarkets";
 
 const groups = [
   {title: "Trading", pages: [
     {id: "overview", label: "Overview", icon: LayoutDashboard}, {id: "trade", label: "Trading terminal", icon: ChartCandlestick},
     {id: "demo", label: "Presentation demo", icon: FlaskConical},
     {id: "markets", label: "Explore markets", icon: Compass}, {id: "watchlist", label: "Watchlists", icon: Star, account: true},
+    {id: "crypto", label: "Crypto Markets", icon: Bitcoin},
     {id: "portfolio", label: "Portfolio", icon: Wallet, account: true}, {id: "orders", label: "Orders", icon: BookOpen},
     {id: "trades", label: "Trade history", icon: History}, {id: "funds", label: "Funds", icon: Wallet, account: true},
   ]},
@@ -46,12 +48,17 @@ const menuPages = groups.flatMap(group => [...group.pages] as {id: Page; label: 
 const symbolPattern = /^[A-Z][A-Z0-9.&-]{0,15}$/;
 const sectionLoading = "Loading account information…";
 
-function route(account: boolean, admin: boolean) {
+function route(account: boolean, admin: boolean, offline: boolean) {
   const parameters = new URLSearchParams(location.search);
-  const page = menuPages.find(entry => entry.id === parameters.get("view") && (!entry.account || account) && (!entry.admin || admin))?.id;
+  const page = menuPages.find(entry => entry.id === parameters.get("view") && visiblePage(entry, account, admin, offline))?.id;
   const symbol = parameters.get("symbol");
   return {page: page ?? (desktopView() === "trader" ? "trade" : "overview"), symbol: symbol && symbolPattern.test(symbol) ? symbol : "RELIANCE",
     marketDetail: page === "markets" && parameters.get("detail") === "stock"} as const;
+}
+
+function visiblePage(entry: typeof menuPages[number], account: boolean, admin: boolean, offline: boolean) {
+  return (!entry.account || account) && (!entry.admin || admin) &&
+    (entry.id !== "demo" || offline) && (entry.id !== "crypto" || !offline);
 }
 
 export default function TradingWorkspace({trader, signOut, appearance, setAppearance, theme, offline = false}: {
@@ -64,7 +71,7 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
 }) {
   const account = Boolean(trader);
   const admin = trader?.admin === true;
-  const [selection, setSelection] = useState(() => route(account, admin));
+  const [selection, setSelection] = useState(() => route(account, admin, offline));
   const {page, symbol, marketDetail} = selection;
   const [compact, setCompact] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -87,10 +94,10 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
   useTraderActivity(account);
 
   useEffect(() => {
-    function handleHistory() { setSelection(route(account, admin)); }
+    function handleHistory() { setSelection(route(account, admin, offline)); }
     window.addEventListener("popstate", handleHistory);
     return () => window.removeEventListener("popstate", handleHistory);
-  }, [account, admin]);
+  }, [account, admin, offline]);
 
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
@@ -159,7 +166,7 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
         onClick={() => setCompact(value => !value)}><PanelLeftClose size={17} /></button></div>
       <nav aria-label="Main navigation">
         {groups.map(group => {
-          const pages = menuPages.filter(entry => group.pages.some(item => item.id === entry.id) && (!entry.account || account) && (!entry.admin || admin));
+          const pages = menuPages.filter(entry => group.pages.some(item => item.id === entry.id) && visiblePage(entry, account, admin, offline));
           return <div className="tv2-nav-group" key={group.title}><span>{group.title}</span>
             {pages.map(({id, label, icon: Icon}) => <button key={id} title={label} aria-label={label} aria-current={page === id ? "page" : undefined}
               onClick={() => navigate(id)}><Icon size={17} /><span>{label}</span></button>)}
@@ -211,7 +218,8 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
             local={offline} online={offline || live.online} refresh={refresh} cash={wallet.data?.available_cash}
             holdings={wallet.data ? position?.quantity ?? 0 : undefined}
             availableShares={wallet.data ? position ? position.available_quantity : 0 : undefined} />}
-          {page === "demo" && <PresentationDemo />}
+          {page === "demo" && offline && <PresentationDemo />}
+          {page === "crypto" && !offline && <CryptoMarkets theme={theme} />}
           {page === "markets" && <div className="tv2-market-list" hidden={marketDetail}>
             <Explore market={market.data} error={market.error} retry={market.reload} trade={value => navigate("markets", value, true)}
               watched={watched} toggle={profile.data ? value => void toggle(value) : undefined} />
@@ -255,7 +263,7 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
         {filtered.map(company => <button className="tv2-stock-result" key={company.symbol} onClick={() => navigate("trade", company.symbol)}>
           <strong>{company.symbol}</strong><span>{company.name}</span></button>)}
         {fallbackSymbol && <button className="tv2-stock-result" onClick={() => navigate("trade", typedSymbol)}><strong>{typedSymbol}</strong><span>Open NSE symbol</span></button>}
-        {menuPages.filter(item => (!item.account || account) && (!item.admin || admin) && item.label.toLowerCase().includes(search.trim().toLowerCase())).slice(0, 6)
+        {menuPages.filter(item => visiblePage(item, account, admin, offline) && item.label.toLowerCase().includes(search.trim().toLowerCase())).slice(0, 6)
           .map(item => <button key={item.id} onClick={() => navigate(item.id)}><item.icon size={14} /><span>{item.label}</span></button>)}
       </div>
     </dialog>

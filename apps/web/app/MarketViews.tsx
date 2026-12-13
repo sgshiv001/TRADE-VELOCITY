@@ -60,7 +60,7 @@ export function Overview({wallet, market, watched, trade, onMarkets}: {
           return <div className="tv2-allocation-line" key={row.symbol}><span>{row.symbol}</span>
             <progress max={100} value={Number.isFinite(weight) ? weight : 0} aria-label={`${row.symbol} allocation`} />
             <strong>{inr(row.value)}</strong></div>;
-        }) : <p>Positions appear here once a demo order fills.</p>}
+        }) : <p>Positions appear here once a paper order fills.</p>}
       </section>
     </div>
     <div className="tv2-movers">

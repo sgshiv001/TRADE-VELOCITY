@@ -4,7 +4,7 @@
 
 TradeVelocity is a paper trading simulator we built for our Advanced Data Structures and Algorithms project at Bennett University. Start with ₹10 lakh in virtual funds, place limit orders, and see how the shared order book handles each fill. PostgreSQL saves your live account across the web, Windows, and Android. All trading is simulated.
 
-[Open the live app](https://gettradevelocity.onrender.com) · [Downloads](#downloads) · [Project website](https://sgshiv001.github.io/TRADE-VELOCITY/) · [Presentation demo](docs/presentation-2.1.0.md)
+[Open the live app](https://gettradevelocity.onrender.com/app) · [Downloads](#downloads) · [Project website](https://sgshiv001.github.io/TRADE-VELOCITY/)
 
 ![TradeVelocity 2.1.2 trading terminal with a sample shared order and historical market data](docs/assets/trading-preview.webp)
 
@@ -16,7 +16,7 @@ TradeVelocity is a paper trading simulator we built for our Advanced Data Struct
 
 To check syncing, open the same stock from a second trader account in another browser profile or on another device. Both screens show the open quantities. Ask your teammate to sell some shares directly into your bid, then fill or cancel the remainder. A fully filled order leaves the shared book and appears under **Orders → Completed**. The [two-account walkthrough](https://sgshiv001.github.io/TRADE-VELOCITY/#shared-orders) has the steps.
 
-Open **Presentation demo** to place two buys and a sell on a fresh synthetic symbol. You can show the execution order and remaining bid, then reset the exercise. The [presentation script](docs/presentation-2.1.0.md) lists the clicks and expected results.
+Open **Crypto Markets** to view USD spot prices and daily candles from Kraken for BTC, ETH, SOL, XRP, ADA, and DOGE. Crypto market data is read-only.
 
 ## What you can explore
 

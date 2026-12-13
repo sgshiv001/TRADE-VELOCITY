@@ -221,7 +221,7 @@ def test_input_and_session_validation(client):
 
 def test_real_history_and_computed_metrics(client):
     data = client.get("/api/market").json()
-    assert data["available"] and len(data["companies"]) == 8
+    assert data["available"] and {company["symbol"] for company in data["companies"]} == set(COMPANIES)
     history = client.get("/api/companies/HDFCBANK?period=1M").json()
     assert history["history"][-1]["rsi"] == 50
     assert "adjusted" in history["basis"]
