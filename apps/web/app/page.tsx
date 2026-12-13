@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Brand } from "./Brand";
 import { PublicPreview } from "./PublicPreview";
+import { SiteFooter } from "./SiteFooter";
 
 const previewSymbols = [["RELIANCE", "Reliance Industries"], ["TCS", "Tata Consultancy Services"], ["INFY", "Infosys"]];
 
@@ -51,8 +52,7 @@ export default async function Page() {
           <h1>Intelligence behind <em>every trade.</em></h1>
           <p>Explore real market history, understand price movements, and practise your next trade with a virtual portfolio.</p>
           <div className="tv2-hero-actions">
-            <a className="tv2-button" href="/signup">Start paper trading <ArrowRight size={17} /></a>
-            <a className="tv2-button tv2-outline" href="/app?view=demo">Try the presentation demo</a>
+            <a className="tv2-button" href="/app">Open live app <ArrowRight size={17} /></a>
           </div>
           <p className="tv2-hero-note">₹10 lakh in virtual funds to start · One account across supported devices</p>
         </div>
@@ -80,6 +80,6 @@ export default async function Page() {
         </div>
       </section>
     </main>
-    <footer className="tv2-site-width tv2-site-footer"><Brand /><a href="/download">Downloads</a><span>Simulated trading · Educational use</span></footer>
+    <SiteFooter />
   </div>;
 }
