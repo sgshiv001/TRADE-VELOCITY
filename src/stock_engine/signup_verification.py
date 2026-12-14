@@ -5,6 +5,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -98,10 +99,13 @@ class BrevoEmail:
             safe_codes = {"unauthorized", "forbidden", "permission_denied", "invalid_parameter",
                           "document_not_found", "not_enough_credits", "out_of_range",
                           "duplicate_parameter", "method_not_allowed", "bad_request"}
-            reason = next((topic for topic in ("ip address", "suspended", "sender", "credits", "permission", "api key")
+            resource = re.search(r"""\baccess denied for resource ["']([a-z0-9_ -]{1,40})["']""", message)
+            reason = next((topic for topic in ("ip address", "suspended", "sender", "credits", "permission", "api key",
+                                               "blocked", "not activated", "only send", "disabled", "authentication")
                            if topic in message), "unclassified")
-            LOG.warning("Brevo rejected signup delivery (HTTP %s, %s, %s)", exc.code,
-                        code if isinstance(code, str) and code in safe_codes else "unknown code", reason)
+            LOG.warning("Brevo rejected signup delivery (HTTP %s, %s, %s, resource=%s)", exc.code,
+                        code if isinstance(code, str) and code in safe_codes else "unknown code", reason,
+                        resource[1] if resource else "unspecified")
             raise DeliveryUnavailable from None
         except (URLError, TimeoutError, ValueError) as exc:
             LOG.warning("Brevo signup delivery failed (%s)", type(exc).__name__)
