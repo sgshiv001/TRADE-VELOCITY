@@ -1,5 +1,6 @@
 """Email verification for hosted account registration."""
 
+from email.message import EmailMessage
 from hashlib import sha256
 import hmac
 import json
@@ -7,12 +8,15 @@ import logging
 import os
 import re
 import secrets
+import smtplib
+import ssl
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
 VERIFICATION_SECONDS = 600
 MAX_CHECKS = 5
+SIGNUP_SUBJECT = "Verify your TradeVelocity email"
 LOG = logging.getLogger(__name__)
 
 SCHEMA = (
@@ -60,6 +64,40 @@ def digest(value: str) -> str:
     return sha256(value.encode()).hexdigest()
 
 
+def signup_message(code: str) -> str:
+    return (f"Your TradeVelocity signup code is {code}. It expires in 10 minutes.\n\n"
+            "If you did not request a TradeVelocity account, you can ignore this email.")
+
+
+class BrevoSMTP:
+    def __init__(self, login: str, key: str, sender: str):
+        if not login or not key or not sender:
+            raise ValueError("Set the Brevo SMTP login, key, and verified sender before enabling signup verification")
+        self.login = login
+        self.key = key
+        self.sender = normalize_email(sender)
+
+    def send_code(self, email: str, code: str):
+        message = EmailMessage()
+        message["From"] = f"TradeVelocity <{self.sender}>"
+        message["To"] = email
+        message["Subject"] = SIGNUP_SUBJECT
+        message.set_content(signup_message(code))
+        accepted = False
+        try:
+            with smtplib.SMTP("smtp-relay.brevo.com", 2525, timeout=7) as transport:
+                transport.starttls(context=ssl.create_default_context())
+                transport.login(self.login, self.key)
+                transport.send_message(message, from_addr=self.sender, to_addrs=[email])
+                accepted = True
+        except (OSError, smtplib.SMTPException) as exc:
+            # A failed QUIT must not invalidate a code already accepted by Brevo.
+            if not accepted:
+                status = exc.smtp_code if isinstance(exc, smtplib.SMTPResponseException) else "unavailable"
+                LOG.warning("Brevo SMTP signup delivery failed (%s, status=%s)", type(exc).__name__, status)
+                raise DeliveryUnavailable from None
+
+
 class BrevoEmail:
     def __init__(self, api_key: str, sender: str):
         if not api_key or not sender:
@@ -68,16 +106,20 @@ class BrevoEmail:
         self.sender = normalize_email(sender)
 
     @classmethod
-    def from_environment(cls):
-        return cls(os.getenv("BREVO_API_KEY", "").strip(), os.getenv("BREVO_SENDER_EMAIL", "").strip())
+    def from_environment(cls) -> "BrevoEmail | BrevoSMTP":
+        sender = os.getenv("BREVO_SENDER_EMAIL", "").strip()
+        smtp_login = os.getenv("BREVO_SMTP_LOGIN", "").strip()
+        smtp_key = os.getenv("BREVO_SMTP_KEY", "").strip()
+        if smtp_login or smtp_key:
+            return BrevoSMTP(smtp_login, smtp_key, sender)
+        return cls(os.getenv("BREVO_API_KEY", "").strip(), sender)
 
     def send_code(self, email: str, code: str):
         body = {
             "sender": {"name": "TradeVelocity", "email": self.sender},
             "to": [{"email": email, "removeTrackingPixel": True}],
-            "subject": "Verify your TradeVelocity email",
-            "textContent": f"Your TradeVelocity signup code is {code}. It expires in 10 minutes.\n\n"
-                           "If you did not request a TradeVelocity account, you can ignore this email.",
+            "subject": SIGNUP_SUBJECT,
+            "textContent": signup_message(code),
         }
         request = Request("https://api.brevo.com/v3/smtp/email", data=json.dumps(body).encode(), headers={
             "api-key": self.api_key,
@@ -116,7 +158,7 @@ class BrevoEmail:
 
 
 class SignupVerification:
-    def __init__(self, store, provider: BrevoEmail, signing_key: bytes):
+    def __init__(self, store, provider: BrevoEmail | BrevoSMTP, signing_key: bytes):
         if len(signing_key) < 32:
             raise ValueError("Set TRADEVELOCITY_SIGNUP_OTP_SECRET to a random secret of at least 32 bytes")
         self.store = store
