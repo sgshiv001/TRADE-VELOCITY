@@ -3,14 +3,16 @@
 from hashlib import sha256
 import hmac
 import json
+import logging
 import os
 import secrets
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
 VERIFICATION_SECONDS = 600
 MAX_CHECKS = 5
+LOG = logging.getLogger(__name__)
 
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS signup_verifications (
@@ -84,9 +86,28 @@ class BrevoEmail:
         try:
             with urlopen(request, timeout=5) as response:
                 payload = json.load(response)
-        except (URLError, TimeoutError, ValueError):
+        except HTTPError as exc:
+            try:
+                response = json.loads(exc.read(2048))
+                code = response.get("code") if isinstance(response, dict) else None
+                message = str(response.get("message", "")).lower() if isinstance(response, dict) else ""
+            except (OSError, ValueError):
+                code = None
+                message = ""
+            # Provider messages may contain sender or recipient details.
+            safe_codes = {"unauthorized", "forbidden", "permission_denied", "invalid_parameter",
+                          "document_not_found", "not_enough_credits", "out_of_range",
+                          "duplicate_parameter", "method_not_allowed", "bad_request"}
+            reason = next((topic for topic in ("ip address", "suspended", "sender", "credits", "permission", "api key")
+                           if topic in message), "unclassified")
+            LOG.warning("Brevo rejected signup delivery (HTTP %s, %s, %s)", exc.code,
+                        code if isinstance(code, str) and code in safe_codes else "unknown code", reason)
+            raise DeliveryUnavailable from None
+        except (URLError, TimeoutError, ValueError) as exc:
+            LOG.warning("Brevo signup delivery failed (%s)", type(exc).__name__)
             raise DeliveryUnavailable from None
         if not isinstance(payload, dict) or not payload.get("messageId"):
+            LOG.warning("Brevo signup response lacked a message ID")
             raise DeliveryUnavailable
 
 
