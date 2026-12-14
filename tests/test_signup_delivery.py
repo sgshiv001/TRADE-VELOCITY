@@ -27,8 +27,11 @@ def test_signup_relay_uses_tls_before_authentication_and_sends_the_code(relay):
 
     connect.assert_called_once_with("smtp-relay.brevo.com", 2525, timeout=7)
     transport = connection.__enter__.return_value
-    assert [call[0] for call in transport.method_calls] == ["starttls", "login", "send_message"]
-    transport.login.assert_called_once_with("test-relay", "test-key")
+    assert [call[0] for call in transport.method_calls] == [
+        "starttls", "ehlo_or_helo_if_needed", "auth", "send_message"
+    ]
+    assert (transport.user, transport.password) == ("test-relay", "test-key")
+    transport.auth.assert_called_once_with("LOGIN", transport.auth_login, initial_response_ok=False)
     args, envelope = transport.send_message.call_args
     assert envelope == {"from_addr": "sender@example.com", "to_addrs": ["recipient@example.com"]}
     assert args[0]["Subject"] == "Verify your TradeVelocity email"
@@ -38,7 +41,7 @@ def test_signup_relay_uses_tls_before_authentication_and_sends_the_code(relay):
 def test_signup_relay_rejection_does_not_log_sensitive_details(relay, caplog):
     provider, _, connection = relay
     transport = connection.__enter__.return_value
-    transport.login.side_effect = smtplib.SMTPAuthenticationError(535, b"private relay details")
+    transport.auth.side_effect = smtplib.SMTPAuthenticationError(535, b"private relay details")
 
     with pytest.raises(DeliveryUnavailable):
         provider.send_code("recipient@example.com", "012345")

@@ -1,6 +1,7 @@
 """Email verification for hosted account registration."""
 
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 from hashlib import sha256
 import hmac
 import json
@@ -82,19 +83,38 @@ class BrevoSMTP:
         message["From"] = f"TradeVelocity <{self.sender}>"
         message["To"] = email
         message["Subject"] = SIGNUP_SUBJECT
+        message["Date"] = formatdate(usegmt=True)
+        message["Message-ID"] = make_msgid(domain=self.sender.rsplit("@", 1)[1])
         message.set_content(signup_message(code))
         accepted = False
         try:
             with smtplib.SMTP("smtp-relay.brevo.com", 2525, timeout=7) as transport:
                 transport.starttls(context=ssl.create_default_context())
-                transport.login(self.login, self.key)
+                transport.ehlo_or_helo_if_needed()
+                # Negotiate LOGIN explicitly and keep the authenticated SMTP session.
+                transport.user = self.login
+                transport.password = self.key
+                transport.auth("LOGIN", transport.auth_login, initial_response_ok=False)
                 transport.send_message(message, from_addr=self.sender, to_addrs=[email])
                 accepted = True
         except (OSError, smtplib.SMTPException) as exc:
             # A failed QUIT must not invalidate a code already accepted by Brevo.
             if not accepted:
-                status = exc.smtp_code if isinstance(exc, smtplib.SMTPResponseException) else "unavailable"
-                LOG.warning("Brevo SMTP signup delivery failed (%s, status=%s)", type(exc).__name__, status)
+                status, reason = "unavailable", "unclassified"
+                if isinstance(exc, smtplib.SMTPResponseException):
+                    status = exc.smtp_code
+                    response = exc.smtp_error.lower()
+                    reason = next((label for phrase, label in (
+                        (b"authenticate first", "authentication required"),
+                        (b"not yet activated", "account activation required"),
+                        (b"currently disabled", "sending disabled"),
+                        (b"unauthorized ip", "unauthorized IP"),
+                        (b"sender", "sender rejected"),
+                        (b"permission denied", "permission denied"),
+                        (b"credit", "email credits"),
+                    ) if phrase in response), reason)
+                LOG.warning("Brevo SMTP signup delivery failed (%s, status=%s, %s)",
+                            type(exc).__name__, status, reason)
                 raise DeliveryUnavailable from None
 
 
