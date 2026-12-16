@@ -35,7 +35,6 @@ Open **Crypto Markets** to view USD spot prices and daily candles from Kraken fo
 | Portfolio and funds | Track cash, reservations, holdings, and executions. Add or withdraw available virtual funds. |
 | Appearance | Use the sun or moon in the top bar to switch between light and dark mode. |
 | AI Analyst and Assistant | Explore technical indicators, view forecast ranges when available, and get explanations of the evidence. |
-| Admin dashboard | Authorized admins can view account activity and service status. |
 
 The [matching engine](src/stock_engine/) uses heaps for best-price lookup, AVL trees for ordered depth, FIFO queues at each price, hash tables for order lookup, and a Fenwick tree for volume queries. The [architecture notes](docs/architecture.md) explain the trade-offs and complexity. This is an educational simulator with no brokerage connection.
 
