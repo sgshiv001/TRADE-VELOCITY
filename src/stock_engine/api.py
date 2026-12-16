@@ -42,8 +42,8 @@ from .session import ExchangeSession
 from .storage import PostgresSessionStore, StorageError, create_store
 from .watchdog import ExecutionMonitor
 from .security import COOKIE, SecurityGuard, SecuritySettings, account_token
-from .signup_verification import (BrevoEmail, DeliveryUnavailable, SignupVerification, VerificationRequired,
-                                  VERIFICATION_SECONDS, normalize_email)
+from .signup_verification import (DeliveryUnavailable, SignupVerification, VerificationRequired,
+                                  VERIFICATION_SECONDS, normalize_email, signup_email_from_environment)
 
 PROJECT_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
 
@@ -166,7 +166,7 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
             raise ValueError("Hosted trader accounts require a PostgreSQL database")
         from .accounts import ACTIVE_SECONDS, FUNDED_BOOK, SHARED_BOOK, Accounts
         if os.getenv("TRADEVELOCITY_SIGNUP_OTP") == "1":
-            signup_verification = SignupVerification(store, BrevoEmail.from_environment(),
+            signup_verification = SignupVerification(store, signup_email_from_environment(),
                                                      os.getenv("TRADEVELOCITY_SIGNUP_OTP_SECRET", "").encode())
         accounts = Accounts(store, signup_verification)
     app.state.accounts = accounts

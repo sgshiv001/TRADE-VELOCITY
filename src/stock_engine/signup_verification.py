@@ -11,6 +11,7 @@ import re
 import secrets
 import smtplib
 import ssl
+import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -177,8 +178,51 @@ class BrevoEmail:
             raise DeliveryUnavailable
 
 
+class AppsScriptEmail:
+    def __init__(self, url: str, signing_key: str):
+        if not re.fullmatch(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec", url):
+            raise ValueError("Set APPS_SCRIPT_EMAIL_URL to the HTTPS web app deployment URL")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", signing_key):
+            raise ValueError("Set APPS_SCRIPT_EMAIL_KEY to a random 64-character hexadecimal string")
+        self.url = url
+        self.signing_key = signing_key.encode()
+
+    def send_code(self, email: str, code: str):
+        payload = json.dumps({
+            "email": email, "code": code, "sent_at": int(time.time()), "nonce": secrets.token_hex(16),
+        }, separators=(",", ":"))
+        signature = hmac.new(self.signing_key, payload.encode(), sha256).hexdigest()
+        request = Request(self.url, data=json.dumps({"payload": payload, "signature": signature}).encode(), headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        })
+        try:
+            with urlopen(request, timeout=12) as response:
+                reply = json.loads(response.read(2048))
+        except HTTPError as exc:
+            LOG.warning("Apps Script rejected signup delivery (HTTP %s)", exc.code)
+            raise DeliveryUnavailable from None
+        except (OSError, ValueError) as exc:
+            LOG.warning("Apps Script signup delivery failed (%s)", type(exc).__name__)
+            raise DeliveryUnavailable from None
+        if not isinstance(reply, dict) or reply.get("ok") is not True:
+            error = reply.get("error") if isinstance(reply, dict) else None
+            if error not in ("unauthorized", "expired", "invalid", "busy", "duplicate", "quota", "send_failed"):
+                error = "unexpected_response"
+            LOG.warning("Apps Script rejected signup delivery (%s)", error)
+            raise DeliveryUnavailable
+
+
+def signup_email_from_environment() -> BrevoEmail | BrevoSMTP | AppsScriptEmail:
+    apps_script_url = os.getenv("APPS_SCRIPT_EMAIL_URL", "").strip()
+    apps_script_key = os.getenv("APPS_SCRIPT_EMAIL_KEY", "").strip()
+    if apps_script_url or apps_script_key:
+        return AppsScriptEmail(apps_script_url, apps_script_key)
+    return BrevoEmail.from_environment()
+
+
 class SignupVerification:
-    def __init__(self, store, provider: BrevoEmail | BrevoSMTP, signing_key: bytes):
+    def __init__(self, store, provider: BrevoEmail | BrevoSMTP | AppsScriptEmail, signing_key: bytes):
         if len(signing_key) < 32:
             raise ValueError("Set TRADEVELOCITY_SIGNUP_OTP_SECRET to a random secret of at least 32 bytes")
         self.store = store
