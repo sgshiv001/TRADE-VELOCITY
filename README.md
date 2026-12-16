@@ -4,13 +4,21 @@
 
 TradeVelocity is a paper trading simulator we built for our Advanced Data Structures and Algorithms project at Bennett University. Start with ₹10 lakh in virtual funds, place limit orders, and see how the shared order book handles each fill. PostgreSQL saves your live account across the web, Windows, and Android. All trading is simulated.
 
-[Open the live app](https://gettradevelocity.onrender.com/app) · [Downloads](#downloads) · [Project website](https://sgshiv001.github.io/TRADE-VELOCITY/)
+[Open the live app](https://gettradevelocity.onrender.com/app) · [Create an account](https://gettradevelocity.onrender.com/signup) · [Sign in](https://gettradevelocity.onrender.com/login) · [Downloads](#downloads) · [Project website](https://sgshiv001.github.io/TRADE-VELOCITY/)
 
 ![TradeVelocity 2.1.2 trading terminal with a sample shared order and historical market data](docs/assets/trading-preview.webp)
 
+## Create an account and sign in
+
+1. Open the signup page and enter a username, password, and an email address you can access. Select **Send email code**. [Create an account](https://gettradevelocity.onrender.com/signup)
+2. Enter the six-digit code within 10 minutes and select **Verify and create account**. Check your spam folder if the message is missing.
+3. Use your verified email or username and password to open the same account. Existing accounts without a verified email can use their username. [Sign in](https://gettradevelocity.onrender.com/login)
+
+The live Render backend sends signup codes through Google Apps Script. The sender account's quota is 100 email recipients per day. Code requests and resends draw from that shared quota, and new signup emails can pause when it runs out. On 17 December 2026, a production test confirmed delivery to Gmail, registration with the code, and sign-in to the same workspace using the verified email. [Google sending quotas](https://developers.google.com/apps-script/guides/services/quotas) · [Developer setup](docs/tradevelocity-2.0.md#email-signup-verification)
+
 ## Try a paper trade
 
-1. [Create a trader account](https://gettradevelocity.onrender.com/signup) and follow or skip the first-run tutorial. You can reopen it from **Help**.
+1. Sign in and follow or skip the first-run tutorial. You can reopen it from **Help**.
 2. Open **Explore Markets** and select a stock to see its chart, timestamped reference price, and **Shared trader orders**. Choose **Buy** or **Sell** to enter a limit order. Use the action on a bid or offer to match that order at its displayed price.
 3. Check **Orders**, **Trade history**, and **Portfolio** to see what filled, what remains open, and how the fill changed your virtual balance.
 
