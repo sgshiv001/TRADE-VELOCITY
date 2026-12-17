@@ -30,9 +30,10 @@ Open **Crypto Markets** to view USD spot prices and daily candles from Kraken fo
 
 | Area | What you can do |
 | --- | --- |
-| Trading terminal | See open buy and sell orders from other traders, place confirmed limit orders, and watch partial fills and cancellations update across accounts. |
-| Market research | Browse supported NSE stocks, plot timestamped intraday quote observations as they arrive, and study daily candlestick, OHLC bar, line, area, and baseline charts. Provider quotes may be delayed. |
-| Portfolio and funds | Track cash, reservations, holdings, and executions. Add or withdraw available virtual funds. |
+| Trading terminal | Open the chart, ticket, and shared book together. On phones, Buy and Sell stay at the bottom of the screen and open the ticket for the selected instrument. Orders show open, partially filled, filled, and closed states. |
+| Market research | Browse supported NSE stocks and chart intraday quote observations or adjusted daily history. The terminal shows the quote source and timestamp and labels older quotes and refresh failures. |
+| Portfolio and funds | See spendable cash, cash reserved for open buys, and transfer activity together. Review a virtual top-up or withdrawal before confirming. |
+| Profile | Open your account from the avatar to edit your display name and see your username and verified email. |
 | Appearance | Use the sun or moon in the top bar to switch between light and dark mode. |
 | AI Analyst and Assistant | Explore technical indicators, view forecast ranges when available, and get explanations of the evidence. |
 

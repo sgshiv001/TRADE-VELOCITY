@@ -173,6 +173,14 @@ class Accounts:
             """, (token_digest(token),)).fetchone()
         return Trader(*row) if row else None
 
+    def verified_email(self, username: str) -> str | None:
+        if not self.signup_verification:
+            return None
+        with self.store.connect() as connection:
+            row = connection.execute(
+                "SELECT email FROM trader_verified_contacts WHERE username=%s", (username,)).fetchone()
+        return row[0] if row else None
+
     def logout(self, token: str):
         if token:
             with self.store.connect() as connection:

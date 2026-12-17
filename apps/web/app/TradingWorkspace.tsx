@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bell, BookOpen, BrainCircuit, ChartCandlestick, CircleHelp, Compass, History,
   Bitcoin, FlaskConical, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, PanelLeftClose, Search, Settings,
-  ShieldCheck, Sparkles, Star, Sun, TrendingUp, Wallet, X,
+  ShieldCheck, Sparkles, Star, Sun, TrendingUp, UserRound, Wallet, X,
 } from "lucide-react";
 import type { Trader } from "../../../frontend/src/AccessGate";
 import AdminActivity, { useTraderActivity } from "../../../frontend/src/AdminActivity";
@@ -21,6 +21,7 @@ import { ExecutedTrades, Explore, Overview } from "./MarketViews";
 import Terminal, { DataState } from "./Terminal";
 import PresentationDemo from "./PresentationDemo";
 import CryptoMarkets from "./CryptoMarkets";
+import TraderProfile from "./TraderProfile";
 
 const groups = [
   {title: "Trading", pages: [
@@ -36,6 +37,7 @@ const groups = [
     {id: "recommendations", label: "Recommendations", icon: Sparkles}, {id: "assistant", label: "AI Assistant", icon: MessageCircle},
   ]},
   {title: "Account", pages: [
+    {id: "profile", label: "Profile", icon: UserRound, account: true},
     {id: "notifications", label: "Notifications", icon: Bell, account: true}, {id: "settings", label: "Settings", icon: Settings},
     {id: "help", label: "Help", icon: CircleHelp},
     {id: "admin", label: "Admin activity", icon: ShieldCheck, account: true, admin: true},
@@ -196,8 +198,8 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
           </button>
           {account && <button className="tv2-icon" onClick={() => navigate("notifications")}
             aria-label={`Notifications, ${inbox.data?.unread ?? 0} unread`}><Bell size={20} />{!!inbox.data?.unread && <i />}</button>}
-          <button className="tv2-icon tv2-avatar" aria-label="Account settings" onClick={() => navigate("settings")}>
-            {trader ? trader.username.slice(0, 2).toUpperCase() : <Settings size={19} />}
+          <button className="tv2-icon tv2-avatar" aria-label={account ? "Open profile" : "Account settings"} onClick={() => navigate(account ? "profile" : "settings")}>
+            {trader ? (profile.data?.name || trader.username).slice(0, 2).toUpperCase() : <Settings size={19} />}
           </button>
         </div>
       </header>
@@ -233,6 +235,10 @@ export default function TradingWorkspace({trader, signOut, appearance, setAppear
           {(page === "analyst" || page === "predictions" || page === "recommendations" || page === "assistant") &&
             <Intelligence key={symbol + page} symbol={symbol} mode={page} wallet={wallet.data} trade={() => navigate("trade")} />}
           {page === "notifications" && <Inbox revision={revision} />}
+          {page === "profile" && trader && (profile.data ? <TraderProfile username={trader.username} profile={profile.data}
+            cash={wallet.data?.available_cash} save={saveProfile} openFunds={() => navigate("funds")}
+            openSettings={() => navigate("settings")} signOut={signOut} />
+            : <DataState error={profile.error} retry={profile.reload} loading={sectionLoading} />)}
           {page === "admin" && admin && <AdminActivity />}
           {page === "settings" && <>
             <div className="tv2-heading"><div><h1>Settings</h1><p>{trader?.username ?? "Local workspace"}</p></div></div>

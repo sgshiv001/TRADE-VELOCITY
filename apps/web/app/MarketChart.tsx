@@ -99,9 +99,11 @@ export function MarketChart({bars, symbol, mode = "candles", average = false, sh
   const previous = displayed && bars[bars.indexOf(displayed) - 1];
   return <>
     {displayed && <div className="tv2-ohlc" aria-label={`${symbol} daily prices`}>
-      <span>{displayed.date}</span><span>O <strong>{formatPrice(displayed.open)}</strong></span>
-      <span>H <strong>{formatPrice(displayed.high)}</strong></span><span>L <strong>{formatPrice(displayed.low)}</strong></span>
-      <span>C <strong>{formatPrice(displayed.close)}</strong></span><span>Vol <strong>{number(displayed.volume)}</strong></span>
+      <span>{cursor ? "Selected candle" : "Latest candle"} <strong><time dateTime={displayed.date}>{displayed.date}</time></strong></span>
+      <span>Open <strong>{formatPrice(displayed.open)}</strong></span>
+      <span>High <strong>{formatPrice(displayed.high)}</strong></span><span>Low <strong>{formatPrice(displayed.low)}</strong></span>
+      <span>Close <strong>{formatPrice(displayed.close)}</strong></span>
+      {showVolume && <span>Volume <strong>{number(displayed.volume)}</strong></span>}
       {previous && <PriceMove value={displayed.close} base={previous.close} label="vs. prior close" />}
     </div>}
     <div className="tv2-chart" ref={root} role="img" aria-label={`${symbol} historical price and volume chart`} />

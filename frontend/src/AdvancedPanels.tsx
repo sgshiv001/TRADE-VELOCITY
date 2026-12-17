@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, inr, number, tradeTime } from "./api";
-import { tradeTypeLabels } from "./Trading";
+import { OrderStatus, tradeTypeLabels } from "./Trading";
 import type { Company } from "./types";
 
 export function PaperAccountStrip({symbol, revision}: {symbol: string; revision: number}) {
@@ -37,7 +37,6 @@ export type Analyst = {
 };
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : "The request could not be completed.";
-const statusLabels: Record<string, string> = {open: "Open", filled: "Filled", cancelled: "Cancelled", expired: "Expired", partially_filled: "Partially filled"};
 
 export function useResource<T>(path: string | null, revision = 0) {
   const [result, setResult] = useState<{path: string; data: T}>();
@@ -89,42 +88,71 @@ export function PaperPortfolio({funds, revision}: {funds: boolean; revision: num
     } finally { setBusy(false); }
   }
   const data = wallet.data;
-  return <><Header title={funds ? "Virtual funds" : "Portfolio"}>Funded paper trading account · INR</Header>
-    {wallet.error && <p className="notice error" role="alert">{wallet.error}</p>}
+  const availableCash = Number(data?.available_cash ?? 0);
+  return <><Header title={funds ? "Virtual funds" : "Portfolio"}>{funds ? "Manage the virtual INR in your paper trading account." : "Funded paper trading account · INR"}</Header>
+    {wallet.error && <div className="notice error" role="alert"><span>{wallet.error}</span><button type="button" className="secondary-button" onClick={wallet.reload}>Retry balance</button></div>}
     {!data && !wallet.error && <p role="status">Loading account…</p>}
-    {data && <>
-      <Metrics items={funds
-        ? [["Available cash", inr(data.available_cash)], ["Reserved cash", inr(data.reserved)], ["Cash balance", inr(data.cash)], ["Virtual funds credited", inr(data.contributed)]]
-        : [["Account value", inr(data.equity)], ["Holdings value", inr(data.holdings_value)], ["Realized P&L", inr(data.realized)], ["Unrealized P&L", inr(data.unrealized)]]} />
-      {funds ? <>
-        <section className="panel">
-          <h2>Manage virtual funds</h2>
-          <div className="title-actions" role="group" aria-label="Wallet action">
+    {data && (funds ? <>
+      <section className="panel wallet-funds" aria-label="Virtual cash balance and transfers">
+        <div className="wallet-balances">
+          <h2>Cash balance</h2>
+          <dl>
+            <div className="wallet-available"><dt>Available cash</dt><dd>{inr(data.available_cash)}</dd></div>
+            <div><dt>Reserved for open buys</dt><dd>{inr(data.reserved)}</dd></div>
+            <div><dt>Total virtual cash</dt><dd>{inr(data.cash)}</dd></div>
+          </dl>
+          <p className="fine-print">Available cash can be used for a new order or withdrawn from the simulator.</p>
+        </div>
+        <div className="wallet-transfer">
+          <h2>Move virtual funds</h2>
+          <div className="wallet-actions" role="group" aria-label="Wallet action">
             {(["add", "withdraw"] as const).map(value => <button key={value} className={action === value ? "primary-button" : "secondary-button"}
+              type="button"
               aria-pressed={action === value} disabled={review || busy} onClick={() => { setAction(value); setInput(""); setFailure(""); setNotice(""); }}>
               {value === "add" ? "Add virtual funds" : "Withdraw virtual funds"}
             </button>)}
           </div>
-          {withdrawing && <p className="fine-print">{inr(data.available_cash)} available to withdraw. Pending buy orders reserve part of your cash.</p>}
-          <form className="v1-fit-form" onSubmit={event => { event.preventDefault(); setNotice(""); setFailure(""); setReview(true); }}>
-            <label>Amount in INR<input type="number" inputMode={withdrawing ? "decimal" : "numeric"} required min={withdrawing ? 0.01 : 1000}
-              max={withdrawing ? Number(data.available_cash) : 1000000} step={withdrawing ? 0.01 : 1}
-              placeholder="Enter amount" value={input} disabled={review || busy} onChange={event => setInput(event.target.value)} /></label>
-            {!review && <button className="primary-button">{withdrawing ? "Review withdrawal" : "Review top-up"}</button>}
-          </form>
-          {review && <div className="confirmation">
-            <p>{withdrawing ? `Withdraw ${inr(input)} from your paper account?` : `Credit ${inr(input)} to your paper account?`}</p>
-            <button className="primary-button" disabled={busy} onClick={() => void moveFunds()}>{pending.current ? "Retry" : withdrawing ? "Confirm withdrawal" : "Confirm top-up"}</button>
-            <button className="secondary-button" disabled={busy || Boolean(pending.current)} onClick={() => setReview(false)}>Back</button>
-          </div>}
+          {review ? <div className="confirmation wallet-review" aria-label="Review virtual funds transfer">
+            <strong>{withdrawing ? "Review withdrawal" : "Review top-up"}</strong>
+            <dl>
+              <div><dt>{withdrawing ? "Withdrawal" : "Top-up"}</dt><dd>{inr(input)}</dd></div>
+              <div><dt>Available cash after transfer</dt><dd>{inr(availableCash + (withdrawing ? -1 : 1) * Number(input))}</dd></div>
+            </dl>
+            <div className="wallet-actions">
+              <button type="button" className="primary-button" disabled={busy} onClick={() => void moveFunds()}>
+                {busy ? "Processing…" : pending.current ? "Retry transfer" : withdrawing ? "Confirm withdrawal" : "Confirm top-up"}
+              </button>
+              <button type="button" className="secondary-button" disabled={busy || Boolean(pending.current)} onClick={() => setReview(false)}>Edit amount</button>
+            </div>
+          </div> : <form className="wallet-form" onSubmit={event => { event.preventDefault(); setNotice(""); setFailure(""); setReview(true); }}>
+            <label htmlFor="wallet-amount">Amount in INR</label>
+            <input id="wallet-amount" type="number" inputMode={withdrawing ? "decimal" : "numeric"} required min={withdrawing ? 0.01 : 1000}
+              max={withdrawing ? availableCash : 1000000} step={withdrawing ? 0.01 : 1}
+              aria-describedby="wallet-amount-help" placeholder={withdrawing ? "0.00" : "0"} value={input}
+              disabled={busy || (withdrawing && availableCash < 0.01)} onChange={event => setInput(event.target.value)} />
+            <p id="wallet-amount-help" className="fine-print">{withdrawing
+              ? `${inr(data.available_cash)} available to withdraw.`
+              : `Enter ${inr(1000, 0)} to ${inr(1000000, 0)} in whole rupees.`}</p>
+            <button className="primary-button" disabled={busy || (withdrawing && availableCash < 0.01)}>
+              {withdrawing ? "Review withdrawal" : "Review top-up"}
+            </button>
+          </form>}
           {notice && <p className="notice" role="status">{notice}</p>}
           {failure && <p className="notice error" role="alert">{failure}</p>}
-        </section>
-        <section className="panel"><h2>Wallet activity</h2>{data.activity.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Entry</th><th>Amount</th></tr></thead><tbody>
+        </div>
+      </section>
+      <section className="panel wallet-activity">
+        <h2>Wallet activity</h2>
+        <p className="fine-print">{inr(data.contributed)} credited in total, including your starting cash.</p>
+        {data.activity.length ? <ul>
           {[...data.activity].sort((a, b) => (b.timestamp ?? "").localeCompare(a.timestamp ?? "")).map(row =>
-            <tr key={row.id}><td>{tradeTime(row.timestamp)}</td><td>{row.description}{row.symbol && ` · ${row.symbol}`}</td><td>{inr(row.amount)}</td></tr>)}
-        </tbody></table></div> : <p className="workspace-copy">Fills, top-ups, and withdrawals will appear here.</p>}</section>
-      </> : <section className="panel"><h2>Holdings</h2>
+            <li key={row.id}><div><strong>{row.description}{row.symbol && ` · ${row.symbol}`}</strong><small>{tradeTime(row.timestamp)}</small></div>
+              <strong className={Number(row.amount) > 0 ? "wallet-credit" : undefined}>{Number(row.amount) > 0 && "+"}{inr(row.amount)}</strong></li>)}
+        </ul> : <p className="workspace-copy">Fills, top-ups, and withdrawals will appear here.</p>}
+      </section>
+    </> : <>
+      <Metrics items={[["Account value", inr(data.equity)], ["Holdings value", inr(data.holdings_value)], ["Realized P&L", inr(data.realized)], ["Unrealized P&L", inr(data.unrealized)]]} />
+      <section className="panel"><h2>Holdings</h2>
         <p className="fine-print">{data.market_source} · Daily prices through {data.market_as_of}. Practice symbols use the last simulated fill.</p>
         {data.holdings.length ? <div className="table-scroll"><table className="data-table"><thead><tr><th>Symbol</th><th>Quantity</th><th>Average cost</th><th>Reference</th><th>Value</th><th>Open P&L</th></tr></thead><tbody>
           {data.holdings.map(row => <tr key={row.symbol}><td>{row.lot_size ? row.symbol.slice("CRYPTO-".length) : row.symbol}</td>
@@ -132,8 +160,8 @@ export function PaperPortfolio({funds, revision}: {funds: boolean; revision: num
             <td>{inr(row.average_cost)}{row.lot_size && " / lot"}</td>
             <td>{inr(row.mark)}{row.lot_size && " / lot"} · {row.mark_as_of ? `Provider quote · ${tradeTime(row.mark_as_of)}` : row.mark_source === "daily_close" ? "Daily close" : "Simulated fill"}</td><td>{inr(row.value)}</td><td>{inr(row.pnl)}</td></tr>)}
         </tbody></table></div> : <p className="workspace-copy">Holdings appear when a buy order fills in the funded book.</p>}
-      </section>}
-    </>}
+      </section>
+    </>)}
   </>;
 }
 
@@ -163,7 +191,7 @@ export function Ledger({hosted, revision}: {hosted: boolean; revision: number}) 
     {hosted && <label className="v1-inline">Order book<select value={venue} onChange={event => { setVenue(event.target.value); setOffset(0); }}>
       <option value="/paper">Funded paper book</option><option value="/exchange">Shared practice book</option><option value="/lab">Private practice archive</option>
     </select></label>}
-    <section className="panel">
+    <section className="panel order-ledger">
       <div className="title-actions" role="group" aria-label="Order status">
         {[["pending", "Pending"], ["completed", "Completed"], ["closed", "Cancelled / expired"], ["all", "All orders"]].map(([value, label]) =>
           <button key={value} className={status === value ? "primary-button" : "secondary-button"} aria-pressed={status === value}
@@ -172,20 +200,28 @@ export function Ledger({hosted, revision}: {hosted: boolean; revision: number}) 
       {feedback.message && <p className={feedback.error ? "notice error" : "notice"} role={feedback.error ? "alert" : "status"}>{feedback.message}</p>}
       {journal.error && <p className="notice error" role="alert">{journal.error}</p>}
       {!journal.data && !journal.error && <p role="status">Loading orders…</p>}
-      {journal.data && <>{journal.data.orders.some(row => row.remaining_quantity > 0) && venue !== "/lab" && <ul className="v1-active-orders">
-        {journal.data.orders.filter(row => row.remaining_quantity > 0).map(row => <li key={row.order_id}>
-          <strong>{row.symbol} · {row.side} · {row.filled_quantity} filled / {row.remaining_quantity} open · {inr(row.requested_price ?? 0)}</strong>
-          <button className="secondary-button" disabled={Boolean(canceling)} onClick={() => void cancel(row)}>
-            {canceling === row.order_id ? "Cancelling…" : "Cancel order"}
-          </button>
-        </li>)}
-      </ul>}
-      <div className="table-scroll"><table className="data-table"><thead><tr><th>Time</th><th>Symbol</th><th>Side</th><th>Type</th><th>Limit</th><th>Filled</th><th>Resting</th><th>Average fill</th><th>Status</th></tr></thead><tbody>
-        {journal.data.orders.map(row => <tr key={row.order_id}><td>{tradeTime(row.timestamp)}</td><td>{row.symbol}</td><td>{row.side}</td>
-          <td>{row.trade_type ? tradeTypeLabels[row.trade_type] : row.order_type === "limit" ? "Limit" : "Market"}</td><td>{row.requested_price ? inr(row.requested_price) : "—"}</td><td>{row.filled_quantity}</td>
-          <td>{row.remaining_quantity}</td><td>{row.average_fill_price ? inr(row.average_fill_price) : "—"}</td><td>{statusLabels[row.status]}</td></tr>)}
-      </tbody></table></div>
-      {!journal.data.total && <p className="workspace-copy">{status === "pending" ? "No pending orders." : status === "completed" ? "No completed orders." : status === "closed" ? "No cancelled or expired orders." : "No orders in this book yet."}</p>}
+      {journal.data && <>
+      {journal.data.orders.length ? <div className="table-scroll"><table className="data-table order-ledger-table" role="table" aria-label="Order history">
+        <thead><tr><th scope="col">Symbol</th><th scope="col">Status</th><th scope="col">Side</th><th scope="col">Type</th>
+          <th scope="col">Limit</th><th scope="col">Filled</th><th scope="col">Open</th><th scope="col">Average fill</th>
+          <th scope="col">Time</th>{venue !== "/lab" && <th scope="col">Action</th>}</tr></thead>
+        <tbody>{journal.data.orders.map(row => <tr key={row.order_id} role="row">
+          <td role="cell" className="ledger-symbol"><strong>{row.symbol}</strong></td>
+          <td role="cell" className="ledger-status"><OrderStatus status={row.status} /></td>
+          <td role="cell" data-label="Side">{row.side === "BUY" ? "Buy" : row.side === "SELL" ? "Sell" : row.side}</td>
+          <td role="cell" data-label="Type">{row.trade_type ? tradeTypeLabels[row.trade_type] : row.order_type === "limit" ? "Limit" : "Market"}</td>
+          <td role="cell" data-label="Limit">{row.requested_price ? inr(row.requested_price) : "—"}</td>
+          <td role="cell" data-label="Filled">{number(row.filled_quantity)}</td>
+          <td role="cell" data-label="Open">{number(row.remaining_quantity)}</td>
+          <td role="cell" data-label="Average fill">{row.average_fill_price ? inr(row.average_fill_price) : "—"}</td>
+          <td role="cell" data-label="Time" className="ledger-time">{tradeTime(row.timestamp)}</td>
+          {venue !== "/lab" && <td role="cell" className="ledger-action" data-inactive={!row.remaining_quantity}>
+            {row.remaining_quantity > 0 && <button className="secondary-button" type="button" disabled={Boolean(canceling)} onClick={() => void cancel(row)}>
+              {canceling === row.order_id ? "Cancelling…" : "Cancel order"}
+            </button>}
+          </td>}
+        </tr>)}</tbody>
+      </table></div> : <p className="workspace-copy">{status === "pending" ? "No pending orders." : status === "completed" ? "No completed orders." : status === "closed" ? "No cancelled or expired orders." : "No orders in this book yet."}</p>}
       {journal.data.total > 50 && <div className="title-actions">
         <button className="secondary-button" disabled={!offset} onClick={() => setOffset(value => Math.max(0, value - 50))}>Previous orders</button>
         <button className="secondary-button" disabled={offset + 50 >= journal.data.total} onClick={() => setOffset(value => value + 50)}>Next orders</button>

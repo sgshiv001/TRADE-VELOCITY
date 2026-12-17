@@ -25,6 +25,14 @@ export default function CryptoMarkets({theme, wallet, bookRevision, online, refr
   const selected = quotes.data?.data.find(row => row.symbol === symbol);
   const paperSymbol = `CRYPTO-${symbol}`;
   const position = wallet?.holdings.find(row => row.symbol === paperSymbol);
+  const chart = <section className="tv2-surface tv2-terminal-chart">
+    <div className="tv2-panel-head"><h2>{selected?.name ?? symbol} / USD chart</h2><span className="tv2-badge">Daily history</span></div>
+    {history.data ? <>
+      <MarketChart key={symbol} bars={history.data.data} symbol={symbol} theme={theme} currency="USD" />
+      <p className="tv2-source">{history.data.source} · Closed UTC candles through {history.data.data.at(-1)?.date}
+        {(history.data.stale || history.error || !online) && " · Showing last available candles"}</p>
+    </> : <DataState error={history.error} retry={history.reload} loading="Loading daily candles…" />}
+  </section>;
 
   return <>
     <div className="tv2-heading"><div><h1>Crypto Markets</h1><p>Track USD spot prices and trade with the same virtual INR balance as your stocks.</p></div></div>
@@ -44,15 +52,8 @@ export default function CryptoMarkets({theme, wallet, bookRevision, online, refr
         <p className="tv2-source">{quotes.data.source} · {quotes.data.as_of ? `Retrieved ${tradeTime(quotes.data.as_of)}` : "Spot prices temporarily unavailable"}{quotes.data.as_of && (quotes.data.stale || quotes.error) && " · Showing last available quotes"}</p>
       </>}
     </section>
-    {selected?.lot_size && <Terminal key={paperSymbol} symbol={paperSymbol} funded theme={theme} revision={bookRevision}
-      online={online} refresh={refresh} crypto={{asset: symbol, lotSize: selected.lot_size}} cash={wallet?.available_cash}
-      holdings={wallet ? position?.quantity ?? 0 : undefined} availableShares={wallet ? position?.available_quantity ?? 0 : undefined} />}
-    <section className="tv2-surface">
-      <div className="tv2-panel-head"><h2>{selected?.name ?? symbol} / USD chart</h2><span className="tv2-badge">90 daily candles</span></div>
-      {history.data ? <>
-        <MarketChart key={symbol} bars={history.data.data} symbol={symbol} theme={theme} currency="USD" />
-        <p className="tv2-source">{history.data.source} · Closed UTC candles through {history.data.data.at(-1)?.date}{history.data.stale && " · Showing last available candles"}</p>
-      </> : <DataState error={history.error} retry={history.reload} loading="Loading daily candles…" />}
-    </section>
+    {selected?.lot_size ? <Terminal key={paperSymbol} symbol={paperSymbol} funded theme={theme} revision={bookRevision}
+      online={online} refresh={refresh} crypto={{asset: symbol, lotSize: selected.lot_size, chart}} cash={wallet?.available_cash}
+      holdings={wallet ? position?.quantity ?? 0 : undefined} availableShares={wallet ? position?.available_quantity ?? 0 : undefined} /> : chart}
   </>;
 }

@@ -184,7 +184,9 @@ def test_email_code_is_required_and_consumed_at_registration(verified_backend):
     client = TestClient(app, base_url=ORIGIN)
     assert client.get("/api/auth/status").json()["signup_verification_required"] is True
     assert client.post("/api/auth/login", json={"username": previous["username"], "password": PASSWORD}).is_success
+    assert client.get("/api/account/contact").json() == {"verified_email": None}
     assert client.post("/api/auth/logout").is_success
+    assert client.get("/api/account/contact").status_code == 401
     contact = signup_contacts()
     credentials = {"username": contact["username"], "password": PASSWORD}
     for path in ("/api/auth/register", "/api/auth/device/register"):
@@ -206,6 +208,9 @@ def test_email_code_is_required_and_consumed_at_registration(verified_backend):
     identity = client.get("/api/auth/status").json()["trader"]
     assert identity["username"] == contact["username"]
     assert "email" not in identity and "phone" not in identity
+    account_contact = client.get("/api/account/contact", params={"username": previous["username"]})
+    assert account_contact.headers["cache-control"] == "no-store"
+    assert account_contact.json() == {"verified_email": contact["email"].lower()}
     assert client.post("/api/auth/register", json=details).status_code == 400
     with app.state.store.connect() as connection:
         record = connection.execute("SELECT email, phone FROM trader_verified_contacts WHERE username=%s",

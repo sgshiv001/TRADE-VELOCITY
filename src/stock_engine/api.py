@@ -359,6 +359,12 @@ def create_app(market: MarketData | None = None, data_dir: Path | None = None, s
         with context[1].lock:
             return account_profile(context[1])
 
+    @app.get("/api/account/contact")
+    def account_contact(request: Request):
+        if not accounts:
+            raise HTTPException(404, "Contact details are available in the hosted app")
+        return {"verified_email": accounts.verified_email(request.state.trader.username)}
+
     @app.put("/api/account/profile")
     def update_profile(payload: ProfileUpdate, context: SessionDependency, key: RequestKey = None):
         names = [row.name.strip() for row in payload.watchlists]

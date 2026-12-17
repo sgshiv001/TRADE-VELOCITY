@@ -15,22 +15,40 @@ export function ThemeToggle() {
   return <button className="theme-toggle" aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`} onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />}<span>{theme === "light" ? "Dark" : "Light"} mode</span></button>;
 }
 
-export function MarketPrice({ quote, compact = false, perLot = false }: { quote: Quote | null; compact?: boolean; perLot?: boolean }) {
-  const date = quote?.as_of
-    ? quote.kind === "close" ? quote.as_of : new Date(quote.as_of).toLocaleString("en-IN", {timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short"}) + " IST"
-    : "";
+export function MarketPrice({ quote, compact = false, perLot = false, online = true, quoteError = false }: {
+  quote: Quote | null; compact?: boolean; perLot?: boolean; online?: boolean; quoteError?: boolean;
+}) {
+  const timestamp = Date.parse(quote?.as_of ?? "");
+  const date = Number.isFinite(timestamp) ? quote?.kind === "close" ? quote.as_of
+    : new Date(timestamp).toLocaleString("en-IN", {timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short"}) + " IST" : "";
+  const price = quote?.price;
+  const hasPrice = price != null;
+  const olderQuote = quote?.kind === "intraday" && Date.now() - timestamp > 5 * 60_000;
+  const status = !online ? hasPrice ? "Offline · last available price" : "Offline"
+    : quoteError ? hasPrice ? "Refresh failed · last available price" : "Quote unavailable"
+    : quote?.kind === "close" ? "Daily close" : olderQuote ? "Older intraday quote"
+    : quote?.kind === "intraday" ? "Intraday quote · may be delayed" : hasPrice ? "" : quote ? "Quote unavailable" : "Checking for a quote";
   return <div className={compact ? "ticket-quote" : "order-quote"} aria-label={compact ? "Order market price" : "Market price"}>
-    <span>{perLot ? "Reference price per lot" : quote?.kind === "close" ? "Market price · daily close" : "Market price"}</span>
-    <strong>{quote?.price != null ? inr(quote.price) : quote ? "Unavailable" : "Loading…"}</strong>
-    {date && <small>{date} · {quote?.source}{quote?.kind === "intraday" && " · may be delayed"}</small>}
+    <span>{perLot ? "Reference price per lot" : "Market price"}</span>
+    <strong>{hasPrice ? inr(price) : quote || !online || quoteError ? "—" : "Loading…"}</strong>
+    {status && <small className="quote-status" data-attention={!online || quoteError || olderQuote}>{status}</small>}
+    {date && <small><time dateTime={quote?.as_of ?? undefined}>{date}</time>{quote?.source && ` · ${quote.source}`}</small>}
   </div>;
 }
 
 export type OrderSelection = {side: "BUY" | "SELL"; order?: SharedOrder};
 
-export function OrderTicket({ symbol, lab, changed, quote, shared, funded = false, local = false, availableShares, selection, lotSize }: {
+const orderStatusLabels: Record<string, string> = {
+  open: "Open", partially_filled: "Partially filled", filled: "Filled", cancelled: "Cancelled", expired: "Expired",
+};
+
+export function OrderStatus({status}: {status: string}) {
+  return <span className="order-status" data-status={status}>{orderStatusLabels[status] ?? "Status unavailable"}</span>;
+}
+
+export function OrderTicket({ symbol, lab, changed, quote, shared, funded = false, local = false, availableShares, selection, lotSize, quoteError = false }: {
   symbol: string; lab: Lab; changed: () => Promise<void>; quote: Quote | null; shared: boolean; funded?: boolean; local?: boolean;
-  availableShares?: number; selection?: OrderSelection; lotSize?: string;
+  availableShares?: number; selection?: OrderSelection; lotSize?: string; quoteError?: boolean;
 }) {
   const [side, setSide] = useState("BUY"), [quantity, setQuantity] = useState(""), [price, setPrice] = useState("");
   const [kind, setKind] = useState("limit"), [busy, setBusy] = useState(false), [notice, setNotice] = useState("");
@@ -47,7 +65,11 @@ export function OrderTicket({ symbol, lab, changed, quote, shared, funded = fals
   const units = lotSize ? "lots" : "shares";
   const label = lotSize ? "Lots" : "Shares";
   const asset = lotSize ? symbol.slice("CRYPTO-".length) : symbol;
-  const describe = (result: OrderResult) => `${result.filled} ${units} filled · ${result.remaining} ${units} ${result.resting ? "open in the book" : "unfilled"}`;
+  const describe = (result: OrderResult) => {
+    const status = result.resting ? result.filled ? "Partially filled" : "Open"
+      : result.remaining ? result.filled ? "Partially filled · remainder closed" : "Unfilled" : "Filled";
+    return `${status} · ${result.filled} ${units} filled · ${result.remaining} ${units} ${result.resting ? "open in the book" : "unfilled"}`;
+  };
   const orders = lab.orders.filter(order => order.symbol === symbol);
   const oppositeLevels = side === "BUY" ? lab.book.asks : lab.book.bids;
   const best = oppositeLevels[0];
@@ -66,15 +88,17 @@ export function OrderTicket({ symbol, lab, changed, quote, shared, funded = fals
     if (!selection || selection === appliedSelection.current || busy) return;
     appliedSelection.current = selection;
     if (pending.current) return;
+    if (!selection.order && !target && selection.side === side) return;
     setSide(selection.side);
     setTarget(selection.order);
-    setQuantity(selection.order ? String(selection.order.remaining) : "");
+    if (selection.order) setQuantity(String(selection.order.remaining));
+    else if (target) setQuantity("");
     setPrice(selection.order?.price ?? "");
     setReview(null);
     setEditing(null);
     setError("");
     setNotice("");
-  }, [selection, busy]);
+  }, [selection, busy, side, target]);
 
   function clearTarget() {
     setTarget(undefined);
@@ -133,7 +157,9 @@ export function OrderTicket({ symbol, lab, changed, quote, shared, funded = fals
     try { const result = await api<OrderResult>(`${orderPath}/${encodeURIComponent(editing.order_id)}`, { method: "PATCH", body: JSON.stringify({ quantity: Number(editQuantity), price: editPrice, ...(funded ? {confirmed: true} : {}) }) }); setNotice(`Amended ${describe(result)}`); setEditing(null); await changed(); }
     catch (cause) { setError(message(cause)); } finally { setBusy(false); }
   }
-  return <section className="panel"><div className="panel-heading"><h2>Place an order · {asset}</h2><MarketPrice quote={quote} compact perLot={Boolean(lotSize)} /></div>
+  return <section className="panel"><div className="panel-heading"><h2>Place an order · {asset}</h2>
+    <MarketPrice quote={quote} compact perLot={Boolean(lotSize)} online={!offline} quoteError={quoteError} />
+  </div>
     {lotSize && <p className="fine-print">1 lot = {lotSize} {asset}. All order prices are in virtual INR per lot.</p>}
     {target && <div className="detail-list" aria-label="Selected trader order">
       <p>{liveTarget ? `Order #${target.sequence} · ${number(liveTarget.remaining)} open at ${inr(target.price)}`
@@ -159,19 +185,21 @@ export function OrderTicket({ symbol, lab, changed, quote, shared, funded = fals
       </div>
     </form>
     {review && <div className="confirmation" aria-label="Review paper order">
-      <p><strong>{tradeTypeLabels[tradeType]}</strong> · {side} {quantity} {lotSize ? `lots of ${asset}` : asset} at a limit of {inr(price)}{lotSize && " per lot"}. Limit value {inr(Number(quantity) * Number(price))}.</p>
+      <p><strong>{tradeTypeLabels[tradeType]}</strong> · {side} {quantity} {lotSize ? `lots of ${asset}` : asset} at a limit of {inr(price)}{lotSize && " per lot"}.</p>
+      <p>{side === "BUY" ? "Maximum virtual cash needed" : "Order value at your limit"} <strong>{inr(requested * Number(price))}</strong></p>
       {target && <p>Match trader order #{target.sequence}. Any {units} you leave will stay open on that trader’s order.</p>}
       {!target && <p role="status"><strong>At current depth</strong> · {number(fillEstimate)} could fill now · {number(requested - fillEstimate)} would stay open. Quantities can change before confirmation.</p>}
       {!target && <p>Eligible trader orders fill first. Simulated depth can fill any remaining {units} within your limit.</p>}
-      <MarketPrice quote={quote} compact perLot={Boolean(lotSize)} />
+      <MarketPrice quote={quote} compact perLot={Boolean(lotSize)} online={!offline} quoteError={quoteError} />
       {review.length > 0 && <p>This sell crosses {review.length} of your open buy orders. Confirm to cancel their {number(cancelledShares)} remaining {units} and submit the sell together.</p>}
-      <button className="primary-button" disabled={busy} onClick={() => void submit()}>{pending.current ? "Retry confirmed order" : review.length ? "Cancel matching buys and sell" : "Confirm order"}</button>
+      <button className="primary-button" disabled={busy || offline} onClick={() => void submit()}>{pending.current ? "Retry confirmed order" : review.length ? "Cancel matching buys and sell" : "Confirm order"}</button>
       <button className="secondary-button" disabled={busy || Boolean(pending.current)} onClick={() => setReview(null)}>Back</button>
     </div>}
     {notice && <p className="notice" role="status">{notice}</p>}{error && <p className="notice error" role="alert">{error}</p>}
     {editing && <form onSubmit={amend} className="order-amend"><h3>Amend {editing.order_id}</h3><p className="fine-print">This sets the new remaining quantity and price, resets time priority, and may match immediately.</p><fieldset className="ticket-grid" disabled={busy}><label>New remaining {units}<input type="number" required min="1" max="1000000" step="1" value={editQuantity} onChange={event => setEditQuantity(event.target.value)} /></label><label>New limit price<input aria-label="New limit price" type="number" required min="0.01" step="0.01" value={editPrice} onChange={event => setEditPrice(event.target.value)} /></label><button className="primary-button" type="submit">Save amendment</button><button className="secondary-button" type="button" onClick={() => setEditing(null)}>Keep current order</button></fieldset></form>}
     <h3>Active orders · {orders.length}</h3>{orders.length ? <ul className="v1-active-orders">{orders.map(order => <li key={order.order_id}>
-      <strong>{order.side} · {number(order.remaining)} open at {inr(order.price)}</strong>
+      <strong>{order.side} · {number(order.remaining)} {units} at {inr(order.price)}</strong>
+      <OrderStatus status="open" />
       <div className="title-actions">
         <button className="secondary-button" disabled={busy || reviewing} onClick={() => { setEditing(order); setEditQuantity(String(order.remaining)); setEditPrice(order.price); }}>Amend</button>
         <button className="secondary-button" disabled={busy || reviewing} onClick={() => void cancel(order.order_id)}>Cancel order</button>
