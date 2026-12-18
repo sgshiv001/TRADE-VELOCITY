@@ -45,9 +45,9 @@ The [matching engine](src/stock_engine/) uses heaps for best-price lookup, AVL t
 | --- | --- | --- |
 | Web | [Open TradeVelocity](https://gettradevelocity.onrender.com) | The free host may take a moment to wake up. |
 | Windows x64 | [Download TradeVelocity 2.1.3](https://github.com/sgshiv001/TRADE-VELOCITY/releases/download/v2.1.3/TradeVelocity-2.1.3-Windows-x64.exe) | Standalone portable EXE that waits for the live server at startup. Choose View → Offline demo to use the bundled engine. The build is unsigned. |
-| Android | [Download TradeVelocity 2.1.2](https://github.com/sgshiv001/TRADE-VELOCITY/releases/download/android-v2.1.2/TradeVelocity-2.1.2-Android.apk) | Opens the live workspace inside the Android app. Requires Android 7.0 or later and an internet connection. |
+| Android | [Download TradeVelocity 2.1.3 for Android](https://github.com/sgshiv001/TRADE-VELOCITY/releases/download/android-v2.1.3/TradeVelocity-2.1.3-Android.apk) | Native bottom tabs open the live workspace, orders, portfolio, and profile. Requires Android 7.0 or later and an internet connection. |
 
-The web and Android release adds an Intraday or Long term choice to the limit order ticket. The choice is saved in Orders. Close Intraday positions yourself. The simulator also supports cancelling resting shares and withdrawing available virtual funds.
+The web and Android order tickets offer Intraday and Long term limit orders. The choice is saved in Orders. Close Intraday positions yourself. The simulator also supports cancelling resting shares and withdrawing available virtual funds.
 
 Double-click the EXE. For your live account, choose **Continue in browser** and approve the displayed code. For the local exercise, choose **View → Offline demo**. The [downloads page](https://gettradevelocity.onrender.com/download) links the checksum and release notes.
 

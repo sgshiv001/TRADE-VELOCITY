@@ -16,7 +16,7 @@ export default function DownloadPage() {
           <a href={releaseChecksums}>SHA-256 checksum</a> · <a href={releaseNotes}>Release notes</a>
         </article>
         <article className="tv2-surface"><h2>Android</h2>
-          <p>Open the live trading workspace inside the Android app. An internet connection is required.</p>
+          <p>Use the live trading workspace with native tabs for Markets, Trade, Orders, Portfolio, and Profile. An internet connection is required.</p>
           <a className="tv2-button" href={androidDownload}>Download Android APK</a>
           <p>Version {androidVersion} · Android 7.0 or later</p>
           <a href={androidReleaseNotes}>Release notes and checksum</a>
